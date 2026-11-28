@@ -3,7 +3,7 @@ import { supabase, isConfigured } from './lib/supabase';
 
 const DEFAULT_SETTINGS = {
   owner: {
-    name: 'Md. Anisur Rahman',
+    name: 'Md. Anasur Rahman',
     email: 'anasurrahman5@gmail.com',
     phone: '01722023943',
     address: 'আশুগঞ্জ, ব্রাহ্মণবাড়িয়া, বাংলাদেশ',
@@ -43,7 +43,7 @@ function normalizeProduct(p) {
     ...p,
     product_variants: vars,
     price: Math.min(...vars.map(v => Number(v.price) || 0)),
-    stock: vars.reduce((s, v) => s + (Number(v.stock) || 0), 0)
+    stock: p.shared_pool ? Number(p.base_stock || 0) : vars.reduce((s, v) => s + (Number(v.stock) || 0), 0)
   };
 }
 
@@ -111,6 +111,7 @@ export default function App() {
   const [entries, setEntries] = useState([]);
   const [pAcc, setPAcc] = useState({});
   const [rowEdit, setRowEdit] = useState(null);
+  const [entryEdit, setEntryEdit] = useState(null);
   const [entryForm, setEntryForm] = useState({ type: 'purchase', product_id: '', partner: 'owner', amount: '', qty: '', note: '', entry_date: new Date().toISOString().slice(0, 10) });
   const [dragIdx, setDragIdx] = useState(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -513,6 +514,10 @@ function openProduct(p) {
   function removeImage(idx) { setImages(currentImages().filter((_, i) => i !== idx)); }
 
   function currentVariants() { return (editing || newProduct).variants || []; }
+  function setProductField(k, v) {
+    if (editing) setEditing({ ...editing, [k]: v });
+    else setNewProduct({ ...newProduct, [k]: v });
+  }
   function setVariants(list) {
     if (editing) setEditing({ ...editing, variants: list });
     else setNewProduct({ ...newProduct, variants: list });
@@ -560,6 +565,7 @@ function openProduct(p) {
       cost: Number(v.cost) || 0,
       stock: Number(v.stock) || 0,
       image_url: v.image_url || null,
+      units: Math.max(1, Number(v.units) || 1),
       description: v.description || '',
       benefits: v.benefits || '',
       drawbacks: v.drawbacks || '',
@@ -578,6 +584,9 @@ function openProduct(p) {
       const source = editing || newProduct;
       const allImages = source.images?.length ? source.images : (source.image_url ? [source.image_url] : []);
       let vars = (source.variants || []).filter(v => String(v.label || '').trim());
+      const shared = !!source.shared_pool && vars.length > 0;
+      const pool = shared ? Number(source.base_stock || 0) : 0;
+      if (shared) vars = vars.map(v => ({ ...v, stock: Math.floor(pool / Math.max(1, Number(v.units) || 1)) }));
       // মূল বিবরণ বদলালে যে সাইজের লেখা আগের মূল লেখার সমান ছিল, সেগুলো নতুনটার সাথে নিজে থেকে আপডেট হবে
       if (editOrig) {
         const same = (a, b) => String(a || '').trim() === String(b || '').trim();
@@ -594,12 +603,14 @@ function openProduct(p) {
         name: source.name.trim(),
         cost: Number(source.cost || 0),
         price: hasVars ? Math.min(...vars.map(v => Number(v.price) || 0)) : Number(source.price),
-        stock: hasVars ? vars.reduce((s, v) => s + (Number(v.stock) || 0), 0) : Number(source.stock),
+        stock: shared ? pool : hasVars ? vars.reduce((s, v) => s + (Number(v.stock) || 0), 0) : Number(source.stock),
         description: source.description || '',
         benefits: source.benefits || '',
         drawbacks: source.drawbacks || '',
         image_url: allImages[0] || null,
-        images: allImages
+        images: allImages,
+        shared_pool: shared,
+        base_stock: shared ? pool : null
       };
       let pid = editing?.id;
       if (editing) {
@@ -896,15 +907,51 @@ function openProduct(p) {
     });
     if (error) return setNotice('হিসাব সেভ হয়নি: ' + error.message);
     const prod = products.find(p => p.id === e.id);
-    const hasVars = (prod?.product_variants || []).length > 0;
-    if (prod && !hasVars && e.stock !== '' && Number(e.stock) !== Number(prod.stock)) {
-      const { error: se } = await supabase.from('products').update({ stock: Number(e.stock) }).eq('id', e.id);
-      if (se) return setNotice('স্টক সেভ হয়নি: ' + se.message);
+    if (prod && e.stock !== '' && Number(e.stock) !== Number(prod.stock)) {
+      if (prod.shared_pool) {
+        const pool = Number(e.stock);
+        const { error: se } = await supabase.from('products').update({ base_stock: pool, stock: pool }).eq('id', e.id);
+        if (se) return setNotice('স্টক সেভ হয়নি: ' + se.message);
+        for (const v of (prod.product_variants || [])) {
+          await supabase.from('product_variants').update({ stock: Math.floor(pool / Math.max(1, Number(v.units) || 1)) }).eq('id', v.id);
+        }
+      } else if ((prod.product_variants || []).length === 0) {
+        const { error: se } = await supabase.from('products').update({ stock: Number(e.stock) }).eq('id', e.id);
+        if (se) return setNotice('স্টক সেভ হয়নি: ' + se.message);
+      }
     }
     setRowEdit(null);
     await loadAccounts();
     await loadAll();
     setNotice('পণ্যের হিসাব আপডেট হয়েছে।');
+  }
+
+  function startEntryEdit(en) {
+    setEntryEdit({
+      id: en.id, entry_type: en.entry_type, product_id: en.product_id ? String(en.product_id) : '',
+      partner: en.partner || 'owner', amount: String(en.amount ?? ''), qty: en.qty ? String(en.qty) : '',
+      note: en.note || '', entry_date: en.entry_date
+    });
+  }
+
+  async function saveEntryEdit() {
+    const f = entryEdit;
+    const amount = Number(f.amount);
+    if (f.amount === '' || !(amount >= 0)) return setNotice('সঠিক টাকার পরিমাণ লিখুন।');
+    const row = {
+      entry_type: f.entry_type,
+      product_id: f.entry_type === 'purchase' && f.product_id ? Number(f.product_id) : null,
+      partner: f.entry_type === 'investment' ? f.partner : null,
+      amount,
+      qty: f.entry_type === 'purchase' && f.qty ? Number(f.qty) : null,
+      note: f.note.trim(),
+      entry_date: f.entry_date
+    };
+    const { error } = await supabase.from('business_entries').update(row).eq('id', f.id);
+    if (error) return setNotice('এডিট হয়নি: ' + error.message);
+    setEntryEdit(null);
+    await loadEntries();
+    setNotice('হিসাব আপডেট হয়েছে।');
   }
 
   async function addEntry(e) {
@@ -1044,8 +1091,9 @@ function openProduct(p) {
                       <td style={{padding:10,color:'#0284c7',fontWeight:700}}>{isEd ? inp('profit', auto.profit) : money(profit)}</td>
                       <td style={{padding:10,color:loss>0?'#dc2626':'#64748b',fontWeight:700}}>{money(loss)}</td>
                       <td style={{padding:10}}>
-                        {isEd && !hasVars ? inp('stock', p.stock, 80) : p.stock}
-                        {hasVars && <div style={{fontSize:11,color:'#64748b'}}>ভ্যারিয়েন্ট থেকে</div>}
+                        {isEd && (!hasVars || p.shared_pool) ? inp('stock', p.stock, 80) : p.stock}
+                        {hasVars && !p.shared_pool && <div style={{fontSize:11,color:'#64748b'}}>ভ্যারিয়েন্ট থেকে</div>}
+                        {p.shared_pool && <div style={{fontSize:11,color:'#64748b'}}>স্টক পুল</div>}
                       </td>
                       <td style={{padding:10}}>
                         {isEd ? (
@@ -1122,18 +1170,63 @@ function openProduct(p) {
                 </tr>
               </thead>
               <tbody>
-                {entries.map(e => {
-                  const prod = products.find(p => String(p.id) === String(e.product_id));
-                  const typeTxt = e.entry_type === 'purchase' ? 'পণ্য কেনা' : e.entry_type === 'investment' ? 'বিনিয়োগ' : 'অন্যান্য খরচ';
-                  const who = e.entry_type === 'investment' ? (e.partner === 'owner' ? 'আপনি' : 'পার্টনার') : '';
-                  const what = e.entry_type === 'purchase' ? (prod?.name || 'পণ্য') : '';
+                {entries.map(en => {
+                  if (entryEdit?.id === en.id) {
+                    const f = entryEdit;
+                    return (
+                      <tr key={en.id} style={{borderBottom:'1px solid #e2e8f0',verticalAlign:'top',background:'#fffbeb'}}>
+                        <td style={{padding:8}}><input style={{...inputStyle,padding:6}} type="date" value={f.entry_date} onChange={e=>setEntryEdit({...f, entry_date:e.target.value})}/></td>
+                        <td style={{padding:8}}>
+                          <select style={{...inputStyle,padding:6,marginBottom:6}} value={f.entry_type} onChange={e=>setEntryEdit({...f, entry_type:e.target.value})}>
+                            <option value="purchase">পণ্য কেনা</option>
+                            <option value="investment">বিনিয়োগ</option>
+                            <option value="expense">অন্যান্য খরচ</option>
+                          </select>
+                          {f.entry_type === 'purchase' && (
+                            <select style={{...inputStyle,padding:6}} value={f.product_id} onChange={e=>setEntryEdit({...f, product_id:e.target.value})}>
+                              <option value="">পণ্য বাছুন</option>
+                              {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                            </select>
+                          )}
+                          {f.entry_type === 'investment' && (
+                            <select style={{...inputStyle,padding:6}} value={f.partner} onChange={e=>setEntryEdit({...f, partner:e.target.value})}>
+                              <option value="owner">আপনি</option>
+                              <option value="partner">পার্টনার</option>
+                            </select>
+                          )}
+                        </td>
+                        <td style={{padding:8}}>
+                          <input style={{...inputStyle,padding:6,marginBottom:6}} placeholder="কী বাবদ" value={f.note} onChange={e=>setEntryEdit({...f, note:e.target.value})}/>
+                          {f.entry_type === 'purchase' && (
+                            <input style={{...inputStyle,padding:6}} type="number" placeholder="কত পিস/কেজি" value={f.qty} onChange={e=>setEntryEdit({...f, qty:e.target.value})}/>
+                          )}
+                        </td>
+                        <td style={{padding:8}}><input style={{...inputStyle,padding:6,width:110}} type="number" min="0" step="0.01" value={f.amount} onChange={e=>setEntryEdit({...f, amount:e.target.value})}/></td>
+                        <td style={{padding:8}}>
+                          <div style={{display:'flex',gap:6}}>
+                            <button onClick={saveEntryEdit} style={{...btn('#059669'),padding:'4px 10px'}}>সেভ</button>
+                            <button onClick={()=>setEntryEdit(null)} style={{...btn('#64748b'),padding:'4px 10px'}}>বাতিল</button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  }
+                  const prod = products.find(p => String(p.id) === String(en.product_id));
+                  const typeTxt = en.entry_type === 'purchase' ? 'পণ্য কেনা' : en.entry_type === 'investment' ? 'বিনিয়োগ' : 'অন্যান্য খরচ';
+                  const who = en.entry_type === 'investment' ? (en.partner === 'owner' ? 'আপনি' : 'পার্টনার') : '';
+                  const what = en.entry_type === 'purchase' ? (prod?.name || 'পণ্য') : '';
                   return (
-                    <tr key={e.id} style={{borderBottom:'1px solid #e2e8f0'}}>
-                      <td style={{padding:10}}>{e.entry_date}</td>
+                    <tr key={en.id} style={{borderBottom:'1px solid #e2e8f0'}}>
+                      <td style={{padding:10}}>{en.entry_date}</td>
                       <td style={{padding:10}}>{typeTxt}{who ? ` (${who})` : ''}</td>
-                      <td style={{padding:10}}>{[what, e.qty ? `${e.qty} টি`: '', e.note].filter(Boolean).join(' — ')}</td>
-                      <td style={{padding:10,fontWeight:700}}>{money(e.amount)}</td>
-                      <td style={{padding:10}}><button onClick={()=>deleteEntry(e.id)} style={{...btn('#dc2626'),padding:'4px 10px'}}>ডিলিট</button></td>
+                      <td style={{padding:10}}>{[what, en.qty ? `${en.qty} টি` : '', en.note].filter(Boolean).join(' — ')}</td>
+                      <td style={{padding:10,fontWeight:700}}>{money(en.amount)}</td>
+                      <td style={{padding:10}}>
+                        <div style={{display:'flex',gap:6}}>
+                          <button onClick={()=>startEntryEdit(en)} style={{...btn('#0284c7'),padding:'4px 10px'}}>এডিট</button>
+                          <button onClick={()=>deleteEntry(en.id)} style={{...btn('#dc2626'),padding:'4px 10px'}}>ডিলিট</button>
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}
@@ -1667,6 +1760,13 @@ function openProduct(p) {
                       <div style={{border:'1px dashed #94a3b8',borderRadius:12,padding:15,marginBottom:4}}>
                         <div style={{fontWeight:700,marginBottom:4}}>ভ্যারিয়েন্ট / সাইজ / ওজন (ঐচ্ছিক)</div>
                         <div style={{fontSize:13,color:'#64748b',marginBottom:10}}>যেমন: 20 গ্রাম, 30 গ্রাম, 40 গ্রাম। প্রতিটির আলাদা দাম ও স্টক দিন। ভ্যারিয়েন্ট দিলে উপরের দাম ও স্টক ঘর ফাঁকা রাখতে পারেন।</div>
+                        <label style={{display:'flex',alignItems:'center',gap:8,fontWeight:600,margin:'8px 0'}}>
+                          <input type="checkbox" checked={!!(editing||newProduct).shared_pool} onChange={e=>setProductField('shared_pool', e.target.checked)}/>
+                          একই স্টক পুল (যেমন 250g, 500g, 1kg একই মাল থেকে ভাগ হয়)
+                        </label>
+                        {(editing||newProduct).shared_pool && (
+                          <input style={{...inputStyle,marginBottom:10}} type="number" min="0" placeholder="মোট স্টক (ছোট ইউনিটে, যেমন 250g প্যাকেট সংখ্যা)" value={(editing||newProduct).base_stock ?? ''} onChange={e=>setProductField('base_stock', e.target.value)}/>
+                        )}
                         {currentVariants().map((v, idx) => (
                           <div key={v.id || ('new' + idx)} style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:8,alignItems:'center',padding:8,borderRadius:10,background:idx===0?'#ecfdf5':'transparent',border:idx===0?'1px solid #34d399':'1px solid transparent'}}>
                             <div style={{display:'flex',flexDirection:'column',gap:2}}>
@@ -1677,7 +1777,10 @@ function openProduct(p) {
                             <input style={{...inputStyle,flex:'2 1 140px'}} placeholder="নাম (যেমন 20 গ্রাম)" value={v.label} onChange={e=>updateVariant(idx,'label',e.target.value)}/>
                             <input style={{...inputStyle,flex:'1 1 100px'}} type="number" placeholder="বিক্রয়মূল্য" value={v.price} onChange={e=>updateVariant(idx,'price',e.target.value)}/>
                             <input style={{...inputStyle,flex:'1 1 100px'}} type="number" placeholder="ক্রয়মূল্য" value={v.cost ?? ''} onChange={e=>updateVariant(idx,'cost',e.target.value)}/>
-                            <input style={{...inputStyle,flex:'1 1 100px'}} type="number" placeholder="স্টক" value={v.stock} onChange={e=>updateVariant(idx,'stock',e.target.value)}/>
+                            <input style={{...inputStyle,flex:'1 1 110px'}} type="number" min="1" placeholder="কত ইউনিট (250g=1, 500g=2, 1kg=4)" value={v.units ?? 1} onChange={e=>updateVariant(idx,'units',e.target.value)}/>
+                            <input style={{...inputStyle,flex:'1 1 100px'}} type="number" placeholder="স্টক" disabled={!!(editing||newProduct).shared_pool}
+                              value={(editing||newProduct).shared_pool ? Math.floor(Number((editing||newProduct).base_stock || 0) / Math.max(1, Number(v.units) || 1)) : v.stock}
+                              onChange={e=>updateVariant(idx,'stock',e.target.value)}/>
                             <button type="button" onClick={()=>removeVariant(idx)} style={{...btn('#dc2626'),padding:'10px 14px'}}>✕</button>
                             <div style={{flexBasis:'100%',display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>
                               {v.image_url
