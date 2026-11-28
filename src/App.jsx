@@ -109,6 +109,8 @@ export default function App() {
   const [priceEdit, setPriceEdit] = useState(null);
   const [orderEdit, setOrderEdit] = useState(null);
   const [entries, setEntries] = useState([]);
+  const [pAcc, setPAcc] = useState({});
+  const [rowEdit, setRowEdit] = useState(null);
   const [entryForm, setEntryForm] = useState({ type: 'purchase', product_id: '', partner: 'owner', amount: '', qty: '', note: '', entry_date: new Date().toISOString().slice(0, 10) });
   const [dragIdx, setDragIdx] = useState(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -865,7 +867,45 @@ function openProduct(p) {
     if (error) setNotice('হিসাব লোড হয়নি: ' + error.message);
     else setEntries(data || []);
   }
-  useEffect(() => { if (isAdmin && tab === 'accounts') loadEntries(); }, [isAdmin, tab]);
+  async function loadAccounts() {
+    await loadEntries();
+    const { data, error } = await supabase.from('product_accounts').select('*');
+    if (!error) {
+      const m = {};
+      (data || []).forEach(r => { m[String(r.product_id)] = r; });
+      setPAcc(m);
+    }
+  }
+  useEffect(() => { if (isAdmin && tab === 'accounts') loadAccounts(); }, [isAdmin, tab]);
+
+  function startRowEdit(p, ov) {
+    const v = k => (ov[k] === null || ov[k] === undefined ? '' : String(ov[k]));
+    setRowEdit({ id: p.id, spent: v('spent'), pieces: v('pieces'), sold: v('sold'), profit: v('profit'), stock: String(p.stock ?? '') });
+  }
+
+  async function saveRow() {
+    const e = rowEdit;
+    const val = x => (x === '' || x === null || x === undefined ? null : Number(x));
+    const { error } = await supabase.from('product_accounts').upsert({
+      product_id: Number(e.id),
+      spent_override: val(e.spent),
+      pieces_override: val(e.pieces),
+      sold_override: val(e.sold),
+      profit_override: val(e.profit),
+      updated_at: new Date().toISOString()
+    });
+    if (error) return setNotice('হিসাব সেভ হয়নি: ' + error.message);
+    const prod = products.find(p => p.id === e.id);
+    const hasVars = (prod?.product_variants || []).length > 0;
+    if (prod && !hasVars && e.stock !== '' && Number(e.stock) !== Number(prod.stock)) {
+      const { error: se } = await supabase.from('products').update({ stock: Number(e.stock) }).eq('id', e.id);
+      if (se) return setNotice('স্টক সেভ হয়নি: ' + se.message);
+    }
+    setRowEdit(null);
+    await loadAccounts();
+    await loadAll();
+    setNotice('পণ্যের হিসাব আপডেট হয়েছে।');
+  }
 
   async function addEntry(e) {
     e.preventDefault();
@@ -962,6 +1002,7 @@ function openProduct(p) {
 
         <div style={panel}>
           <h3 style={{marginTop:0}}>🥭 প্রতিটি পণ্যের হিসাব</h3>
+          <p style={{fontSize:13,color:'#64748b',marginTop:-6}}>এডিট চাপলে যেকোনো ঘর নিজে বদলাতে পারবেন। ঘর ফাঁকা রাখলে হিসাব নিজে থেকে আসবে। স্টক বদলালে অ্যাডমিনের স্টকেও বদলাবে।</p>
           <div style={{overflowX:'auto'}}>
             <table style={{width:'100%',borderCollapse:'collapse',fontSize:14}}>
               <thead>
@@ -971,31 +1012,57 @@ function openProduct(p) {
                   <th style={{padding:10}}>বিক্রি পিস</th>
                   <th style={{padding:10}}>বিক্রি (টাকা)</th>
                   <th style={{padding:10}}>প্রফিট</th>
-                  <th style={{padding:10}}>খরচ বাদে লাভ/লোকসান</th>
+                  <th style={{padding:10}}>লোকসান</th>
                   <th style={{padding:10}}>বর্তমান স্টক</th>
+                  <th style={{padding:10}}></th>
                 </tr>
               </thead>
               <tbody>
                 {products.map(p => {
                   const r = byProduct[String(p.id)] || { sold: 0, cogs: 0, pieces: 0, spent: 0 };
-                  const profit = r.sold - r.cogs;
-                  const net = r.sold - r.spent;
+                  const ov = pAcc[String(p.id)] || {};
+                  const pick = (o, a) => (o === null || o === undefined ? a : Number(o));
+                  const auto = { spent: r.spent, pieces: r.pieces, sold: r.sold, profit: r.sold - r.cogs };
+                  const spent = pick(ov.spent_override, auto.spent);
+                  const pieces = pick(ov.pieces_override, auto.pieces);
+                  const sold = pick(ov.sold_override, auto.sold);
+                  const profit = pick(ov.profit_override, auto.profit);
+                  const loss = Math.max(0, spent - profit);
+                  const hasVars = (p.product_variants || []).length > 0;
+                  const isEd = rowEdit?.id === p.id;
+                  const inp = (k, autoVal, w = 100) => (
+                    <input type="number" step="0.01" placeholder={String(Math.round(Number(autoVal) * 100) / 100)}
+                      value={rowEdit[k]} onChange={e=>setRowEdit({...rowEdit, [k]: e.target.value})}
+                      style={{...inputStyle, width: w, padding: 6}}/>
+                  );
                   return (
-                    <tr key={p.id} style={{borderBottom:'1px solid #e2e8f0'}}>
+                    <tr key={p.id} style={{borderBottom:'1px solid #e2e8f0',verticalAlign:'top'}}>
                       <td style={{padding:10,fontWeight:700}}>{p.name}</td>
-                      <td style={{padding:10,color:'#dc2626'}}>{money(r.spent)}</td>
-                      <td style={{padding:10}}>{r.pieces}</td>
-                      <td style={{padding:10,color:'#059669'}}>{money(r.sold)}</td>
-                      <td style={{padding:10,color:'#0284c7',fontWeight:700}}>{money(profit)}</td>
-                      <td style={{padding:10,color:net>=0?'#059669':'#dc2626',fontWeight:700}}>{money(net)}</td>
-                      <td style={{padding:10}}>{p.stock}</td>
+                      <td style={{padding:10,color:'#dc2626'}}>{isEd ? inp('spent', auto.spent) : money(spent)}</td>
+                      <td style={{padding:10}}>{isEd ? inp('pieces', auto.pieces, 80) : pieces}</td>
+                      <td style={{padding:10,color:'#059669'}}>{isEd ? inp('sold', auto.sold) : money(sold)}</td>
+                      <td style={{padding:10,color:'#0284c7',fontWeight:700}}>{isEd ? inp('profit', auto.profit) : money(profit)}</td>
+                      <td style={{padding:10,color:loss>0?'#dc2626':'#64748b',fontWeight:700}}>{money(loss)}</td>
+                      <td style={{padding:10}}>
+                        {isEd && !hasVars ? inp('stock', p.stock, 80) : p.stock}
+                        {hasVars && <div style={{fontSize:11,color:'#64748b'}}>ভ্যারিয়েন্ট থেকে</div>}
+                      </td>
+                      <td style={{padding:10}}>
+                        {isEd ? (
+                          <div style={{display:'flex',gap:6}}>
+                            <button onClick={saveRow} style={{...btn('#059669'),padding:'4px 10px'}}>সেভ</button>
+                            <button onClick={()=>setRowEdit(null)} style={{...btn('#64748b'),padding:'4px 10px'}}>বাতিল</button>
+                          </div>
+                        ) : (
+                          <button onClick={()=>startRowEdit(p, { spent: ov.spent_override, pieces: ov.pieces_override, sold: ov.sold_override, profit: ov.profit_override, stock: p.stock })} style={{...btn('#0284c7'),padding:'4px 10px'}}>এডিট</button>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
-          <p style={{fontSize:13,color:'#64748b'}}>নতুন পণ্য যোগ করলে এই তালিকায় নিজে থেকে যোগ হবে। সাইজ (ভ্যারিয়েন্ট) আলাদা না দেখিয়ে পণ্যের নামে একসাথে হিসাব হবে।</p>
         </div>
 
         <div style={panel}>
