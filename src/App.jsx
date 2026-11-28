@@ -3,7 +3,7 @@ import { supabase, isConfigured } from './lib/supabase';
 
 const DEFAULT_SETTINGS = {
   owner: {
-    name: 'Md. Anasur Rahman',
+    name: 'Md. Anisur Rahman',
     email: 'anasurrahman5@gmail.com',
     phone: '01722023943',
     address: 'আশুগঞ্জ, ব্রাহ্মণবাড়িয়া, বাংলাদেশ',
@@ -889,6 +889,22 @@ function openProduct(p) {
   }
   useEffect(() => { if (isAdmin && tab === 'accounts') loadAccounts(); }, [isAdmin, tab]);
 
+  async function setAccHidden(p, hidden) {
+    const ov = pAcc[String(p.id)] || {};
+    const { error } = await supabase.from('product_accounts').upsert({
+      product_id: Number(p.id),
+      spent_override: ov.spent_override ?? null,
+      pieces_override: ov.pieces_override ?? null,
+      sold_override: ov.sold_override ?? null,
+      profit_override: ov.profit_override ?? null,
+      hidden,
+      updated_at: new Date().toISOString()
+    });
+    if (error) return setNotice('হয়নি: ' + error.message);
+    await loadAccounts();
+    setNotice(hidden ? `"${p.name}" হিসাব থেকে সরানো হয়েছে (দোকানে থাকবে)।` : `"${p.name}" আবার হিসাবে ফিরিয়ে আনা হয়েছে।`);
+  }
+
   function startRowEdit(p, ov) {
     const v = k => (ov[k] === null || ov[k] === undefined ? '' : String(ov[k]));
     setRowEdit({ id: p.id, spent: v('spent'), pieces: v('pieces'), sold: v('sold'), profit: v('profit'), stock: String(p.stock ?? '') });
@@ -1008,6 +1024,17 @@ function openProduct(p) {
     entries.filter(e => e.entry_type === 'purchase' && e.product_id)
       .forEach(e => { ensure(String(e.product_id)).spent += Number(e.amount || 0); });
 
+    // হিসাবে দেখাবে: যেগুলো হাতে স্টক আছে, অথবা আগে বিক্রি হয়েছে। স্টক শেষ ও বিক্রি নেই হলে দেখাবে না।
+    // ম্যানুয়ালি ডিলিট করা পণ্যও দেখাবে না।
+    const isShownInAccounts = p => {
+      if (pAcc[String(p.id)]?.hidden) return false;
+      const r = byProduct[String(p.id)] || { sold: 0, pieces: 0 };
+      const ov = pAcc[String(p.id)] || {};
+      const pieces = ov.pieces_override ?? r.pieces;
+      const sold = ov.sold_override ?? r.sold;
+      return Number(p.stock) > 0 || Number(pieces) > 0 || Number(sold) > 0;
+    };
+
     const purchasesTotal = sumEntries('purchase');
     const expensesTotal = sumEntries('expense');
     const cogsTotal = Object.values(byProduct).reduce((s, r) => s + r.cogs, 0);
@@ -1065,7 +1092,7 @@ function openProduct(p) {
                 </tr>
               </thead>
               <tbody>
-                {products.map(p => {
+                {products.filter(isShownInAccounts).map(p => {
                   const r = byProduct[String(p.id)] || { sold: 0, cogs: 0, pieces: 0, spent: 0 };
                   const ov = pAcc[String(p.id)] || {};
                   const pick = (o, a) => (o === null || o === undefined ? a : Number(o));
@@ -1102,7 +1129,7 @@ function openProduct(p) {
                             <button onClick={()=>setRowEdit(null)} style={{...btn('#64748b'),padding:'4px 10px'}}>বাতিল</button>
                           </div>
                         ) : (
-                          <button onClick={()=>startRowEdit(p, { spent: ov.spent_override, pieces: ov.pieces_override, sold: ov.sold_override, profit: ov.profit_override, stock: p.stock })} style={{...btn('#0284c7'),padding:'4px 10px'}}>এডিট</button>
+                          <div style={{display:'flex',gap:6}}><button onClick={()=>startRowEdit(p, { spent: ov.spent_override, pieces: ov.pieces_override, sold: ov.sold_override, profit: ov.profit_override, stock: p.stock })} style={{...btn('#0284c7'),padding:'4px 10px'}}>এডিট</button><button onClick={()=>{ if (confirm('এই পণ্যটি হিসাব থেকে সরাতে চান? দোকানে পণ্যটি থাকবে।')) setAccHidden(p, true); }} style={{...btn('#dc2626'),padding:'4px 10px'}}>ডিলিট</button></div>
                         )}
                       </td>
                     </tr>
@@ -1112,6 +1139,20 @@ function openProduct(p) {
             </table>
           </div>
         </div>
+
+        {products.some(p => pAcc[String(p.id)]?.hidden) && (
+          <div style={{background:'#fff',border:'1px dashed #94a3b8',borderRadius:12,padding:15,marginBottom:20}}>
+            <b>হিসাব থেকে সরানো পণ্য:</b>
+            <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:8}}>
+              {products.filter(p => pAcc[String(p.id)]?.hidden).map(p => (
+                <span key={p.id} style={{background:'#f1f5f9',padding:'6px 10px',borderRadius:8,display:'flex',gap:8,alignItems:'center'}}>
+                  {p.name}
+                  <button onClick={()=>setAccHidden(p, false)} style={{...btn('#059669'),padding:'3px 8px',fontSize:12}}>ফিরিয়ে আনুন</button>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div style={panel}>
           <h3 style={{marginTop:0}}>🤝 পার্টনার হিসাব (সমান বিনিয়োগ)</h3>
