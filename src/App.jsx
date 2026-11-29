@@ -1755,12 +1755,18 @@ function openProduct(p) {
             <div>
               {!isAdmin ? (
                 <div style={{maxWidth:400,margin:'40px auto',...panel,textAlign:'center'}}>
-                  <h2>🔐 অ্যাডমিন / পার্টনার লগইন</h2>
-                  <form onSubmit={login} style={{display:'flex',flexDirection:'column',gap:15,marginTop:20}}>
+                  {session ? (
+                    <div>
+                      <h2>⛔ অ্যাডমিন অনুমতি পাওয়া যায়নি</h2>
+                      <p style={{color:'#64748b'}}>আপনি লগইন করেছেন ({session.user.email}), কিন্তু এই অ্যাকাউন্টের অ্যাডমিন রোল সেট করা নেই। ওনারকে রোল সেট করতে বলুন, তারপর আবার লগইন করুন।</p>
+                      <button onClick={logout} style={btn('#ef4444')}>লগআউট করুন</button>
+                    </div>
+                  ) : (<h2>🔐 অ্যাডমিন / পার্টনার লগইন</h2>)}
+                  {!session && <form onSubmit={login} style={{display:'flex',flexDirection:'column',gap:15,marginTop:20}}>
                     <input style={inputStyle} type="email" required placeholder="ইমেইল অ্যাড্রেস" value={email} onChange={e=>setEmail(e.target.value)}/>
                     <input style={inputStyle} type="password" required placeholder="পাসওয়ার্ড" value={password} onChange={e=>setPassword(e.target.value)}/>
                     <button style={btn()}>লগইন করুন</button>
-                  </form>
+                  </form>}
                   <div style={{marginTop:12}}>
                     {!showForgot ? (
                       <button type="button" onClick={()=>{ setShowForgot(true); setForgotEmail(email); }} style={{background:'none',border:0,color:'#0284c7',cursor:'pointer',fontWeight:600,textDecoration:'underline'}}>পাসওয়ার্ড ভুলে গেছেন?</button>
