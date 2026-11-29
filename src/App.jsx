@@ -3,7 +3,7 @@ import { supabase, isConfigured } from './lib/supabase';
 
 const DEFAULT_SETTINGS = {
   owner: {
-    name: 'Md. Anasur Rahman',
+    name: 'Md. Anisur Rahman',
     email: 'anasurrahman5@gmail.com',
     phone: '01722023943',
     address: 'আশুগঞ্জ, ব্রাহ্মণবাড়িয়া, বাংলাদেশ',
@@ -112,6 +112,12 @@ export default function App() {
   const [pAcc, setPAcc] = useState({});
   const [rowEdit, setRowEdit] = useState(null);
   const [entryEdit, setEntryEdit] = useState(null);
+  const [recovery, setRecovery] = useState(false);
+  const [newPw, setNewPw] = useState('');
+  const [newPw2, setNewPw2] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const [showForgot, setShowForgot] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
   const [entryForm, setEntryForm] = useState({ type: 'purchase', product_id: '', partner: 'owner', amount: '', qty: '', note: '', entry_date: new Date().toISOString().slice(0, 10) });
   const [dragIdx, setDragIdx] = useState(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -378,6 +384,37 @@ export default function App() {
 
     return { dailyP, weeklyP, monthlyP, yearlyP, monthlyS, yearlyS };
   }, [validOrders]);
+
+  // পাসওয়ার্ড রিসেট লিংকে ক্লিক করে এলে নতুন পাসওয়ার্ড সেটের ফর্ম দেখাবে
+  useEffect(() => {
+    if (!isConfigured) return;
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  async function sendReset(e) {
+    e.preventDefault();
+    const em = forgotEmail.trim();
+    if (!em) return;
+    setBusy(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(em, { redirectTo: window.location.origin + '/' });
+    setBusy(false);
+    setNotice(error ? 'ইমেইল পাঠানো যায়নি: ' + error.message : 'পাসওয়ার্ড রিসেট লিংক ইমেইলে পাঠানো হয়েছে। ইনবক্স বা Spam ফোল্ডার দেখুন।');
+  }
+
+  async function changePassword(e) {
+    e.preventDefault();
+    if (newPw.length < 8) return setNotice('পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।');
+    if (newPw !== newPw2) return setNotice('দুটি পাসওয়ার্ড মিলছে না।');
+    setBusy(true);
+    const { error } = await supabase.auth.updateUser({ password: newPw });
+    setBusy(false);
+    if (error) return setNotice('পাসওয়ার্ড বদলানো যায়নি: ' + error.message);
+    setNewPw(''); setNewPw2(''); setShowPw(false); setRecovery(false); setShowForgot(false);
+    setNotice('পাসওয়ার্ড সফলভাবে বদলানো হয়েছে।');
+  }
 
   async function login(e) {
     e.preventDefault(); setBusy(true);
@@ -1388,6 +1425,20 @@ function openProduct(p) {
           </div>
         </nav>
 
+        {recovery && (
+          <div style={{...panel, maxWidth:520, margin:'20px auto', borderLeft:'5px solid #d97706'}}>
+            <h3 style={{marginTop:0}}>🔑 নতুন পাসওয়ার্ড সেট করুন</h3>
+            <form onSubmit={changePassword} style={{display:'flex',flexDirection:'column',gap:12}}>
+              <div style={{display:'flex',gap:8}}>
+                <input style={{...inputStyle,flex:1}} type={showPw ? 'text' : 'password'} required minLength={8} placeholder="নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)" value={newPw} onChange={e=>setNewPw(e.target.value)}/>
+                <button type="button" onClick={()=>setShowPw(!showPw)} style={btn('#64748b')}>{showPw ? '🙈' : '👁'}</button>
+              </div>
+              <input style={inputStyle} type={showPw ? 'text' : 'password'} required placeholder="নতুন পাসওয়ার্ড আবার লিখুন" value={newPw2} onChange={e=>setNewPw2(e.target.value)}/>
+              <button style={btn('#d97706')} disabled={busy}>পাসওয়ার্ড সেভ করুন</button>
+            </form>
+          </div>
+        )}
+
         {notice && <div onClick={()=>setNotice('')} style={{background:'#38bdf8',color:'#0f172a',padding:12,textAlign:'center',cursor:'pointer',fontWeight:600}}>{notice} ✕</div>}
         
         <main style={{maxWidth:1200,margin:'30px auto',padding:'0 20px'}}>
@@ -1703,6 +1754,17 @@ function openProduct(p) {
                     <input style={inputStyle} type="password" required placeholder="পাসওয়ার্ড" value={password} onChange={e=>setPassword(e.target.value)}/>
                     <button style={btn()}>লগইন করুন</button>
                   </form>
+                  <div style={{marginTop:12}}>
+                    {!showForgot ? (
+                      <button type="button" onClick={()=>{ setShowForgot(true); setForgotEmail(email); }} style={{background:'none',border:0,color:'#0284c7',cursor:'pointer',fontWeight:600,textDecoration:'underline'}}>পাসওয়ার্ড ভুলে গেছেন?</button>
+                    ) : (
+                      <form onSubmit={sendReset} style={{display:'flex',flexDirection:'column',gap:10}}>
+                        <input style={inputStyle} type="email" required placeholder="আপনার Gmail / ইমেইল" value={forgotEmail} onChange={e=>setForgotEmail(e.target.value)}/>
+                        <button style={btn('#0284c7')} disabled={busy}>রিসেট লিংক পাঠান</button>
+                        <button type="button" onClick={()=>setShowForgot(false)} style={{background:'none',border:0,color:'#64748b',cursor:'pointer'}}>ফিরে যান</button>
+                      </form>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div style={{backgroundImage:`linear-gradient(#f8fafcee,#f8fafcee),url("${settings.dashboardBg}")`,backgroundSize:'cover',padding:20,borderRadius:20}}>
@@ -1806,6 +1868,22 @@ function openProduct(p) {
                       </div>
                     </div>
                   </div>
+
+                  {adminRole === 'owner' ? (
+                  <div style={{...panel, borderLeft:'5px solid #0f766e'}}>
+                    <h3 style={{marginTop:0}}>🔐 লগইন ও পাসওয়ার্ড (শুধু ওনার)</h3>
+                    <p style={{margin:'4px 0'}}>লগইন ইমেইল: <b>{session?.user?.email}</b></p>
+                    <p style={{fontSize:13,color:'#64748b'}}>নিরাপত্তার কারণে পুরনো পাসওয়ার্ড দেখানো যায় না, কারণ সিস্টেমে পাসওয়ার্ড লেখা অবস্থায় থাকে না। নতুন পাসওয়ার্ড দিয়ে যেকোনো সময় বদলাতে পারবেন। ভুলে গেলে লগইন পেজে "পাসওয়ার্ড ভুলে গেছেন?" থেকে Gmail-এ রিসেট লিংক নিন।</p>
+                    <form onSubmit={changePassword} style={{display:'flex',flexDirection:'column',gap:10,maxWidth:420}}>
+                      <div style={{display:'flex',gap:8}}>
+                        <input style={{...inputStyle,flex:1}} type={showPw ? 'text' : 'password'} required minLength={8} placeholder="নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)" value={newPw} onChange={e=>setNewPw(e.target.value)}/>
+                        <button type="button" onClick={()=>setShowPw(!showPw)} style={btn('#64748b')}>{showPw ? '🙈' : '👁'}</button>
+                      </div>
+                      <input style={inputStyle} type={showPw ? 'text' : 'password'} required placeholder="নতুন পাসওয়ার্ড আবার লিখুন" value={newPw2} onChange={e=>setNewPw2(e.target.value)}/>
+                      <button style={btn('#0f766e')} disabled={busy}>পাসওয়ার্ড পরিবর্তন করুন</button>
+                    </form>
+                  </div>
+                ) : null}
 
                   {adminRole === 'owner' && (
                   <>
