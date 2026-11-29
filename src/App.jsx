@@ -388,8 +388,15 @@ export default function App() {
   // পাসওয়ার্ড রিসেট লিংকে ক্লিক করে এলে নতুন পাসওয়ার্ড সেটের ফর্ম দেখাবে
   useEffect(() => {
     if (!isConfigured) return;
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
+    const { data: sub } = supabase.auth.onAuthStateChange(async (event, sess) => {
+      if (event !== 'PASSWORD_RECOVERY') return;
+      // পাসওয়ার্ড বদলানো শুধু ওনারের অধিকার। অন্য কেউ রিসেট লিংক ব্যবহার করলে বন্ধ হবে।
+      const { data: pr } = await supabase.from('profiles').select('role').eq('id', sess?.user?.id).maybeSingle();
+      if (pr?.role === 'owner') setRecovery(true);
+      else {
+        setNotice('পাসওয়ার্ড বদলানোর অনুমতি শুধু ওনারের। ওনারের সাথে যোগাযোগ করুন।');
+        await supabase.auth.signOut();
+      }
     });
     return () => sub.subscription.unsubscribe();
   }, []);
