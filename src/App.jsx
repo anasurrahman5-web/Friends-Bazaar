@@ -3,7 +3,7 @@ import { supabase, isConfigured } from './lib/supabase';
 
 const DEFAULT_SETTINGS = {
   owner: {
-    name: 'Md. Anisur Rahman',
+    name: 'Md. Anasur Rahman',
     email: 'anasurrahman5@gmail.com',
     phone: '01722023943',
     address: 'আশুগঞ্জ, ব্রাহ্মণবাড়িয়া, বাংলাদেশ',
@@ -285,11 +285,20 @@ export default function App() {
   async function loadAll() {
     if (!isConfigured) return;
     const [p, s] = await Promise.all([
-      supabase.from('products').select('*, product_variants(*)').order('created_at', { ascending:false }),
+      supabase.from('products').select('id,name,price,stock,description,benefits,drawbacks,image_url,images,created_at,shared_pool,base_stock,product_variants(id,product_id,label,price,stock,sort,units,image_url,description,benefits,drawbacks,created_at)').order('created_at', { ascending:false }),
       supabase.from('site_settings').select('value').eq('id', 1).maybeSingle()
     ]);
     if (p.error) setNotice(p.error.message);
-    else setProducts((p.data || []).map(normalizeProduct));
+    else {
+      let prodList = (p.data || []).map(normalizeProduct);
+      if (isAdmin) {
+        const [pc, vc] = await Promise.all([supabase.from('product_costs').select('*'), supabase.from('variant_costs').select('*')]);
+        const cm = {}; (pc.data || []).forEach(r => { cm[String(r.product_id)] = Number(r.cost || 0); });
+        const vm = {}; (vc.data || []).forEach(r => { vm[String(r.variant_id)] = Number(r.cost || 0); });
+        prodList = prodList.map(x => ({ ...x, cost: cm[String(x.id)] ?? 0, product_variants: (x.product_variants || []).map(v => ({ ...v, cost: vm[String(v.id)] ?? 0 })) }));
+      }
+      setProducts(prodList);
+    }
     
     const nextSettings = s.data?.value || DEFAULT_SETTINGS;
     const mergedSettings = { 
@@ -302,8 +311,17 @@ export default function App() {
     setTempSettings(mergedSettings);
 
     if (session) {
-      const o = await supabase.from('orders').select('*, order_items(*, products(*))').order('created_at', { ascending:false });
-      if (!o.error) setOrders(o.data || []);
+      const o = await supabase.from('orders').select('id,order_code,customer_name,phone,customer_email,address,trx_id,status,payment_status,total,created_at,user_id,order_items(id,order_id,product_id,variant_id,variant_label,product_name,qty,price,unit_price,line_total)').order('created_at', { ascending:false });
+      if (!o.error) {
+        let ordList = o.data || [];
+        if (isAdmin) {
+          const [fo, oc] = await Promise.all([supabase.from('order_finance').select('*'), supabase.from('order_item_costs').select('*')]);
+          const fm = {}; (fo.data || []).forEach(r => { fm[String(r.order_id)] = Number(r.profit || 0); });
+          const cmi = {}; (oc.data || []).forEach(r => { cmi[String(r.order_item_id)] = Number(r.unit_cost || 0); });
+          ordList = ordList.map(x => ({ ...x, profit: fm[String(x.id)] ?? 0, order_items: (x.order_items || []).map(i => ({ ...i, unit_cost: cmi[String(i.id)] ?? 0 })) }));
+        }
+        setOrders(ordList);
+      }
       const pt = await supabase.from('partners').select('*').order('created_at');
       if (!pt.error) setPartners(pt.data || []);
     }
@@ -320,7 +338,7 @@ export default function App() {
     return () => { active = false; };
   }, [session]);
 
-  useEffect(() => { loadAll(); }, [session]);
+  useEffect(() => { loadAll(); }, [session, isAdmin]);
 
   const cartTotal = useMemo(() => cart.reduce((sum, item) => sum + Number(item.price) * item.qty, 0), [cart]);
   
@@ -558,24 +576,29 @@ function openProduct(p) {
       const d = await supabase.from('product_variants').delete().in('id', gone);
       if (d.error) throw d.error;
     }
-    const rows = vars.map((v, i) => ({
-      product_id: pid,
-      label: String(v.label).trim(),
-      price: Number(v.price) || 0,
-      cost: Number(v.cost) || 0,
-      stock: Number(v.stock) || 0,
-      image_url: v.image_url || null,
-      units: Math.max(1, Number(v.units) || 1),
-      description: v.description || '',
-      benefits: v.benefits || '',
-      drawbacks: v.drawbacks || '',
-      sort: i,
-      ...(v.id ? { id: v.id } : {})
-    }));
-    const upd = rows.filter(r => r.id);
-    const ins = rows.filter(r => !r.id);
-    if (upd.length) { const u = await supabase.from('product_variants').upsert(upd); if (u.error) throw u.error; }
-    if (ins.length) { const n = await supabase.from('product_variants').insert(ins); if (n.error) throw n.error; }
+    const costs = [];
+    for (let i = 0; i < vars.length; i++) {
+      const v = vars[i];
+      const row = {
+        product_id: pid, label: String(v.label).trim(), price: Number(v.price) || 0,
+        stock: Number(v.stock) || 0, sort: i, image_url: v.image_url || null,
+        units: Math.max(1, Number(v.units) || 1), description: v.description || '',
+        benefits: v.benefits || '', drawbacks: v.drawbacks || ''
+      };
+      if (v.id) {
+        const u = await supabase.from('product_variants').update(row).eq('id', v.id);
+        if (u.error) throw u.error;
+        costs.push({ variant_id: v.id, cost: Number(v.cost) || 0 });
+      } else {
+        const n = await supabase.from('product_variants').insert(row).select('id').single();
+        if (n.error) throw n.error;
+        costs.push({ variant_id: n.data.id, cost: Number(v.cost) || 0 });
+      }
+    }
+    if (costs.length) {
+      const c = await supabase.from('variant_costs').upsert(costs);
+      if (c.error) throw c.error;
+    }
   }
 
   async function saveProduct(e) {
@@ -601,7 +624,6 @@ function openProduct(p) {
       const hasVars = vars.length > 0;
       const row = {
         name: source.name.trim(),
-        cost: Number(source.cost || 0),
         price: hasVars ? Math.min(...vars.map(v => Number(v.price) || 0)) : Number(source.price),
         stock: shared ? pool : hasVars ? vars.reduce((s, v) => s + (Number(v.stock) || 0), 0) : Number(source.stock),
         description: source.description || '',
@@ -622,6 +644,7 @@ function openProduct(p) {
         pid = r.data.id;
       }
       await saveVariants(pid, vars);
+      { const pc = await supabase.from('product_costs').upsert({ product_id: Number(pid), cost: Number(source.cost || 0) }); if (pc.error) throw pc.error; }
       setEditing(null);
       setEditOrig(null);
       setNewProduct({name:'', cost:'', price:'', stock:'', description:'', benefits:'', drawbacks:'', image_url:'', images:[], variants:[]});
@@ -1004,11 +1027,23 @@ function openProduct(p) {
 
   function renderAccounts() {
     if (!isAdmin) return null;
+
+    const TYPES = [
+      { v: 'investment', l: '💰 বিনিয়োগ (পার্টনারের নগদ টাকা)', c: '#2563eb', bg: '#eff6ff' },
+      { v: 'asset', l: '🏭 সম্পদ (মেশিন/সরঞ্জাম, দীর্ঘদিন কাজে লাগবে)', c: '#7c3aed', bg: '#f5f3ff' },
+      { v: 'expense', l: '🧾 দৈনন্দিন খরচ (লাভ থেকে বাদ যাবে)', c: '#dc2626', bg: '#fef2f2' },
+      { v: 'purchase', l: '🥭 পণ্য কেনা / কাঁচামাল (বিক্রিতে লাভে হিসাব)', c: '#d97706', bg: '#fffbeb' }
+    ];
+    const typeOf = v => TYPES.find(x => x.v === v) || TYPES[0];
+    const whoOf = pt => (pt === 'owner' ? 'আপনি' : 'পার্টনার');
+
+    // বিক্রয় (শুধু পেইড, বাতিল নয়)
     const paidOrders = orders.filter(o => o.status !== 'Cancelled' && o.payment_status === 'paid');
     const dueOrders = orders.filter(o => o.status !== 'Cancelled' && o.payment_status !== 'paid');
-    const paidRevenue = paidOrders.reduce((s, o) => s + Number(o.total || 0), 0);
+    const salesCash = paidOrders.reduce((s, o) => s + Number(o.total || 0), 0);
     const pendingRevenue = dueOrders.reduce((s, o) => s + Number(o.total || 0), 0);
 
+    // পণ্যভিত্তিক বিক্রি ও বিক্রিত মালের খরচ
     const byProduct = {};
     const ensure = k => (byProduct[k] = byProduct[k] || { sold: 0, cogs: 0, pieces: 0, spent: 0 });
     paidOrders.forEach(o => (o.order_items || []).forEach(oi => {
@@ -1018,14 +1053,42 @@ function openProduct(p) {
       r.cogs += Number(oi.unit_cost || 0) * q;
       r.pieces += q;
     }));
-    const sumEntries = (type, partner) => entries
+    const sumE = (type, partner) => entries
       .filter(e => e.entry_type === type && (partner === undefined || e.partner === partner))
       .reduce((s, e) => s + Number(e.amount || 0), 0);
     entries.filter(e => e.entry_type === 'purchase' && e.product_id)
       .forEach(e => { ensure(String(e.product_id)).spent += Number(e.amount || 0); });
 
-    // হিসাবে দেখাবে: যেগুলো হাতে স্টক আছে, অথবা আগে বিক্রি হয়েছে। স্টক শেষ ও বিক্রি নেই হলে দেখাবে না।
-    // ম্যানুয়ালি ডিলিট করা পণ্যও দেখাবে না।
+    const purchasesTotal = sumE('purchase');
+    const assetsTotal = sumE('asset');
+    const dailyExp = sumE('expense');
+    const cogsTotal = Object.values(byProduct).reduce((s, r) => s + r.cogs, 0);
+    const grossProfit = salesCash - cogsTotal;
+    const netProfit = grossProfit - dailyExp;
+
+    // বিনিয়োগ ও সমান অংশ
+    const invOwner = sumE('investment', 'owner');
+    const invPartner = sumE('investment', 'partner');
+    const invTotal = invOwner + invPartner;
+    const half = invTotal / 2;
+    const diff = invOwner - half;
+    const partnerLine = Math.abs(diff) < 0.5
+      ? 'দুজনের বিনিয়োগ সমান আছে।'
+      : diff > 0
+        ? 'পার্টনার আপনাকে দিবে ৳ ' + Math.round(diff).toLocaleString('en-BD')
+        : 'আপনি পার্টনারকে দিবেন ৳ ' + Math.round(-diff).toLocaleString('en-BD');
+
+    // ব্যবসার নগদ টাকা = বিনিয়োগ + বিক্রয় − পণ্য কেনা − সম্পদ − দৈনন্দিন খরচ
+    const cash = invTotal + salesCash - purchasesTotal - assetsTotal - dailyExp;
+
+    // অবিক্রিত মালের মূল্য (স্টক × ক্রয়মূল্য)
+    const stockValue = products.reduce((s, p) => {
+      const vars = p.product_variants || [];
+      if (vars.length) return s + vars.reduce((a, v) => a + Number(v.stock || 0) * Number(v.cost || 0), 0);
+      return s + Number(p.stock || 0) * Number(p.cost || 0);
+    }, 0);
+
+    // পণ্য তালিকায় কোনটা দেখাবে: হাতে স্টক আছে, অথবা আগে বিক্রি হয়েছে, এবং ম্যানুয়ালি ডিলিট না করা
     const isShownInAccounts = p => {
       if (pAcc[String(p.id)]?.hidden) return false;
       const r = byProduct[String(p.id)] || { sold: 0, pieces: 0 };
@@ -1035,48 +1098,58 @@ function openProduct(p) {
       return Number(p.stock) > 0 || Number(pieces) > 0 || Number(sold) > 0;
     };
 
-    const purchasesTotal = sumEntries('purchase');
-    const expensesTotal = sumEntries('expense');
-    const cogsTotal = Object.values(byProduct).reduce((s, r) => s + r.cogs, 0);
-    const grossProfit = paidRevenue - cogsTotal;
-    const netProfit = grossProfit - expensesTotal;
-    const invOwner = sumEntries('investment', 'owner');
-    const invPartner = sumEntries('investment', 'partner');
-    const invTotal = invOwner + invPartner;
-    const half = invTotal / 2;
-    const diff = invOwner - half;
-    const cash = invTotal + paidRevenue - purchasesTotal - expensesTotal;
-
-    const partnerLine = Math.abs(diff) < 0.5
-      ? 'দুজনের বিনিয়োগ সমান আছে।'
-      : diff > 0
-        ? `পার্টনার আপনাকে দিবে ৳ ${Math.round(diff).toLocaleString('en-BD')}`
-        : `আপনি পার্টনারকে দিবেন ৳ ${Math.round(-diff).toLocaleString('en-BD')}`;
-
     const card = (label, value, color) => (
-      <div style={{background:'#fff',border:'1px solid #e2e8f0',borderLeft:`5px solid ${color}`,borderRadius:12,padding:15}}>
+      <div style={{background:'#fff',border:'1px solid #e2e8f0',borderLeft:'5px solid ' + color,borderRadius:12,padding:15}}>
         <div style={{color:'#64748b',fontWeight:600,fontSize:13}}>{label}</div>
         <div style={{fontSize:20,fontWeight:800,color,marginTop:4}}>{value}</div>
+      </div>
+    );
+    const line = (label, value, color, bold) => (
+      <div style={{display:'flex',justifyContent:'space-between',padding:'8px 0',borderBottom:'1px dashed #e2e8f0',fontWeight:bold?800:500,color:color||'#1e293b'}}>
+        <span>{label}</span><span>{value}</span>
       </div>
     );
 
     return (
       <div style={{background:'#f8fafc',padding:20,borderRadius:20}}>
-        <h2 style={{marginTop:0}}>📊 ব্যবসার হিসাব ও অ্যানালাইসিস</h2>
-        <p style={{color:'#64748b',marginTop:-8}}>শুধু পেইড অর্ডারের টাকা হিসাবে যোগ হয়। অর্ডার সংখ্যা সব অর্ডার ধরে হয়।</p>
+        <h2 style={{marginTop:0}}>📊 ব্যবসার হিসাব</h2>
+        <p style={{color:'#64748b',marginTop:-8}}>বিক্রি শুধু পেইড অর্ডারের। অর্ডার সংখ্যা সব অর্ডার ধরে হয়।</p>
 
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(200px, 1fr))',gap:15,marginBottom:20}}>
-          {card('মোট অর্ডার', `${orders.length} টি`, '#0f172a')}
-          {card('পেইড বিক্রি', money(paidRevenue), '#059669')}
-          {card('মোট প্রফিট (গ্রস)', money(grossProfit), '#0284c7')}
-          {card('নেট প্রফিট (অন্য খরচ বাদে)', money(netProfit), '#7c3aed')}
-          {card('পেমেন্ট বাকি (ডিউ/পেয়েবল)', money(pendingRevenue), '#d97706')}
-          {card('ব্যবসার হাতে টাকা (আনুমানিক)', money(cash), '#0f766e')}
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(190px, 1fr))',gap:15,marginBottom:20}}>
+          {card('মোট অর্ডার', orders.length + ' টি', '#0f172a')}
+          {card('বিক্রয় (পেইড)', money(salesCash), '#059669')}
+          {card('নেট প্রফিট', money(netProfit), netProfit >= 0 ? '#7c3aed' : '#dc2626')}
+          {card('ব্যবসার নগদ টাকা', money(cash), '#0f766e')}
+          {card('অবিক্রিত মালের মূল্য', money(stockValue), '#d97706')}
+          {card('পেমেন্ট বাকি (ডিউ/পেয়েবল)', money(pendingRevenue), '#64748b')}
+        </div>
+
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(300px, 1fr))',gap:20}}>
+          <div style={panel}>
+            <h3 style={{marginTop:0}}>📈 বিক্রয় ও লাভ-লোকসান</h3>
+            {line('বিক্রয় (পেইড)', money(salesCash), '#059669')}
+            {line('বিক্রিত মালের ক্রয়মূল্য', '− ' + money(cogsTotal), '#dc2626')}
+            {line('গ্রস প্রফিট', money(grossProfit), '#0284c7', true)}
+            {line('দৈনন্দিন খরচ', '− ' + money(dailyExp), '#dc2626')}
+            {line('নেট প্রফিট', money(netProfit), netProfit >= 0 ? '#7c3aed' : '#dc2626', true)}
+            <p style={{fontSize:12,color:'#64748b',marginBottom:0}}>সম্পদ (মেশিন) ও পণ্য কেনার টাকা লাভ থেকে বাদ যায় না। বিক্রি হলে শুধু বিক্রিত মালের ক্রয়মূল্য লাভ থেকে বাদ যায়।</p>
+          </div>
+
+          <div style={panel}>
+            <h3 style={{marginTop:0}}>🏦 ব্যবসার নগদ টাকা</h3>
+            {line('বিনিয়োগ (পার্টনারের টাকা)', '+ ' + money(invTotal), '#2563eb')}
+            {line('বিক্রয় (নগদ পেইড)', '+ ' + money(salesCash), '#059669')}
+            {line('পণ্য কেনা (কাঁচামাল)', '− ' + money(purchasesTotal), '#d97706')}
+            {line('সম্পদ কেনা (মেশিন/সরঞ্জাম)', '− ' + money(assetsTotal), '#7c3aed')}
+            {line('দৈনন্দিন খরচ', '− ' + money(dailyExp), '#dc2626')}
+            {line('বর্তমান নগদ টাকা', money(cash), '#0f766e', true)}
+            <p style={{fontSize:12,color:'#64748b',marginBottom:0}}>অবিক্রিত মাল {money(stockValue)} এবং সম্পদ {money(assetsTotal)} আলাদাভাবে আছে।</p>
+          </div>
         </div>
 
         <div style={panel}>
           <h3 style={{marginTop:0}}>🥭 প্রতিটি পণ্যের হিসাব</h3>
-          <p style={{fontSize:13,color:'#64748b',marginTop:-6}}>এডিট চাপলে যেকোনো ঘর নিজে বদলাতে পারবেন। ঘর ফাঁকা রাখলে হিসাব নিজে থেকে আসবে। স্টক বদলালে অ্যাডমিনের স্টকেও বদলাবে।</p>
+          <p style={{fontSize:13,color:'#64748b',marginTop:-6}}>বিক্রি শুরু না হলে প্রফিট দেখাবে না। এডিট চাপলে ঘর বদলানো যাবে। ঘর ফাঁকা রাখলে হিসাব নিজে থেকে আসবে।</p>
           <div style={{overflowX:'auto'}}>
             <table style={{width:'100%',borderCollapse:'collapse',fontSize:14}}>
               <thead>
@@ -1101,6 +1174,7 @@ function openProduct(p) {
                   const pieces = pick(ov.pieces_override, auto.pieces);
                   const sold = pick(ov.sold_override, auto.sold);
                   const profit = pick(ov.profit_override, auto.profit);
+                  const started = pieces > 0 || sold > 0;
                   const loss = Math.max(0, spent - profit);
                   const hasVars = (p.product_variants || []).length > 0;
                   const isEd = rowEdit?.id === p.id;
@@ -1115,8 +1189,8 @@ function openProduct(p) {
                       <td style={{padding:10,color:'#dc2626'}}>{isEd ? inp('spent', auto.spent) : money(spent)}</td>
                       <td style={{padding:10}}>{isEd ? inp('pieces', auto.pieces, 80) : pieces}</td>
                       <td style={{padding:10,color:'#059669'}}>{isEd ? inp('sold', auto.sold) : money(sold)}</td>
-                      <td style={{padding:10,color:'#0284c7',fontWeight:700}}>{isEd ? inp('profit', auto.profit) : money(profit)}</td>
-                      <td style={{padding:10,color:loss>0?'#dc2626':'#64748b',fontWeight:700}}>{money(loss)}</td>
+                      <td style={{padding:10,color:'#0284c7',fontWeight:700}}>{isEd ? inp('profit', auto.profit) : (started ? money(profit) : <span style={{color:'#94a3b8',fontWeight:500}}>বিক্রি শুরু হয়নি</span>)}</td>
+                      <td style={{padding:10,color:loss>0?'#dc2626':'#64748b',fontWeight:700}}>{started ? money(loss) : '—'}</td>
                       <td style={{padding:10}}>
                         {isEd && (!hasVars || p.shared_pool) ? inp('stock', p.stock, 80) : p.stock}
                         {hasVars && !p.shared_pool && <div style={{fontSize:11,color:'#64748b'}}>ভ্যারিয়েন্ট থেকে</div>}
@@ -1129,7 +1203,10 @@ function openProduct(p) {
                             <button onClick={()=>setRowEdit(null)} style={{...btn('#64748b'),padding:'4px 10px'}}>বাতিল</button>
                           </div>
                         ) : (
-                          <div style={{display:'flex',gap:6}}><button onClick={()=>startRowEdit(p, { spent: ov.spent_override, pieces: ov.pieces_override, sold: ov.sold_override, profit: ov.profit_override, stock: p.stock })} style={{...btn('#0284c7'),padding:'4px 10px'}}>এডিট</button><button onClick={()=>{ if (confirm('এই পণ্যটি হিসাব থেকে সরাতে চান? দোকানে পণ্যটি থাকবে।')) setAccHidden(p, true); }} style={{...btn('#dc2626'),padding:'4px 10px'}}>ডিলিট</button></div>
+                          <div style={{display:'flex',gap:6}}>
+                            <button onClick={()=>startRowEdit(p, { spent: ov.spent_override, pieces: ov.pieces_override, sold: ov.sold_override, profit: ov.profit_override, stock: p.stock })} style={{...btn('#0284c7'),padding:'4px 10px'}}>এডিট</button>
+                            <button onClick={()=>{ if (confirm('এই পণ্যটি হিসাব থেকে সরাতে চান? দোকানে পণ্যটি থাকবে।')) setAccHidden(p, true); }} style={{...btn('#dc2626'),padding:'4px 10px'}}>ডিলিট</button>
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -1138,42 +1215,52 @@ function openProduct(p) {
               </tbody>
             </table>
           </div>
+          {products.some(p => pAcc[String(p.id)]?.hidden) && (
+            <div style={{background:'#fff',border:'1px dashed #94a3b8',borderRadius:12,padding:15,marginTop:12}}>
+              <b>হিসাব থেকে সরানো পণ্য:</b>
+              <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:8}}>
+                {products.filter(p => pAcc[String(p.id)]?.hidden).map(p => (
+                  <span key={p.id} style={{background:'#f1f5f9',padding:'6px 10px',borderRadius:8,display:'flex',gap:8,alignItems:'center'}}>
+                    {p.name}
+                    <button onClick={()=>setAccHidden(p, false)} style={{...btn('#059669'),padding:'3px 8px',fontSize:12}}>ফিরিয়ে আনুন</button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
-        {products.some(p => pAcc[String(p.id)]?.hidden) && (
-          <div style={{background:'#fff',border:'1px dashed #94a3b8',borderRadius:12,padding:15,marginBottom:20}}>
-            <b>হিসাব থেকে সরানো পণ্য:</b>
-            <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:8}}>
-              {products.filter(p => pAcc[String(p.id)]?.hidden).map(p => (
-                <span key={p.id} style={{background:'#f1f5f9',padding:'6px 10px',borderRadius:8,display:'flex',gap:8,alignItems:'center'}}>
-                  {p.name}
-                  <button onClick={()=>setAccHidden(p, false)} style={{...btn('#059669'),padding:'3px 8px',fontSize:12}}>ফিরিয়ে আনুন</button>
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div style={panel}>
-          <h3 style={{marginTop:0}}>🤝 পার্টনার হিসাব (সমান বিনিয়োগ)</h3>
+        <div style={{...panel, borderLeft:'5px solid #2563eb'}}>
+          <h3 style={{marginTop:0}}>💰 বিনিয়োগ ও পার্টনার হিসাব</h3>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(180px, 1fr))',gap:12,marginBottom:15}}>
-            {card('আপনি বিনিয়োগ করেছেন', money(invOwner), '#0284c7')}
-            {card('পার্টনার বিনিয়োগ করেছে', money(invPartner), '#7c3aed')}
+            {card('আপনার বিনিয়োগ', money(invOwner), '#2563eb')}
+            {card('পার্টনারের বিনিয়োগ', money(invPartner), '#7c3aed')}
             {card('প্রতিজনের সমান অংশ', money(half), '#0f766e')}
           </div>
           <div style={{padding:15,borderRadius:12,background:'#fef9c3',border:'1px solid #facc15',fontWeight:700,fontSize:16}}>
             হিসাব: {partnerLine}
           </div>
-          <p style={{fontSize:13,color:'#64748b'}}>কে কত বিনিয়োগ করেছে তার মোট থেকে দুজনের সমান অংশ বের করা হয়। যে বেশি দিয়েছে, অন্যজন তার বেশি অংশটুকু দিবে। ব্যবসার টাকা ব্যবসার হাতেই থাকবে।</p>
+          <p style={{fontSize:13,color:'#64748b'}}>শুধু পার্টনারের নগদ টাকা (বিনিয়োগ) ধরে সমান অংশ হিসাব হয়। মেশিন বা মাল কেনার খরচ এখানে ধরা হয় না।</p>
+        </div>
+
+        <div style={{...panel, borderLeft:'5px solid #7c3aed'}}>
+          <h3 style={{marginTop:0}}>🏭 সম্পদ (মেশিন ও সরঞ্জাম)</h3>
+          <p style={{fontSize:13,color:'#64748b',marginTop:-6}}>এগুলো ব্যবসার মূল টাকা থেকে বের হয়, কিন্তু লাভ থেকে বাদ যায় না। মোট সম্পদ: <b>{money(assetsTotal)}</b></p>
+          {entries.filter(e => e.entry_type === 'asset').length === 0
+            ? <p style={{color:'#64748b'}}>এখনো কোনো সম্পদ যোগ হয়নি।</p>
+            : <ul style={{paddingLeft:18,margin:0}}>
+                {entries.filter(e => e.entry_type === 'asset').map(e => (
+                  <li key={e.id} style={{marginBottom:6}}>{e.entry_date} — {e.note || 'সম্পদ'} — <b>{money(e.amount)}</b></li>
+                ))}
+              </ul>
+          }
         </div>
 
         <div style={panel}>
           <h3 style={{marginTop:0}}>➕ নতুন হিসাব যোগ করুন</h3>
           <form onSubmit={addEntry} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(180px, 1fr))',gap:12}}>
             <select style={inputStyle} value={entryForm.type} onChange={e=>setEntryForm({...entryForm, type:e.target.value})}>
-              <option value="purchase">পণ্য কেনার খরচ</option>
-              <option value="investment">বিনিয়োগ (টাকা জমা)</option>
-              <option value="expense">অন্যান্য খরচ (ডেলিভারি, প্যাকেট ইত্যাদি)</option>
+              {TYPES.map(x => <option key={x.v} value={x.v}>{x.l}</option>)}
             </select>
             {entryForm.type === 'purchase' && (
               <select style={inputStyle} required value={entryForm.product_id} onChange={e=>setEntryForm({...entryForm, product_id:e.target.value})}>
@@ -1189,7 +1276,7 @@ function openProduct(p) {
             )}
             <input style={inputStyle} required type="number" min="0" step="0.01" placeholder="টাকার পরিমাণ" value={entryForm.amount} onChange={e=>setEntryForm({...entryForm, amount:e.target.value})}/>
             {entryForm.type === 'purchase' && (
-              <input style={inputStyle} type="number" min="0" step="0.01" placeholder="কত পিস/কেজি কেনা হলো (ঐচ্ছিক)" value={entryForm.qty} onChange={e=>setEntryForm({...entryForm, qty:e.target.value})}/>
+              <input style={inputStyle} type="number" min="0" step="0.01" placeholder="কত পিস/কেজি (ঐচ্ছিক)" value={entryForm.qty} onChange={e=>setEntryForm({...entryForm, qty:e.target.value})}/>
             )}
             <input style={inputStyle} placeholder="কী বাবদ (নোট)" value={entryForm.note} onChange={e=>setEntryForm({...entryForm, note:e.target.value})}/>
             <input style={inputStyle} type="date" value={entryForm.entry_date} onChange={e=>setEntryForm({...entryForm, entry_date:e.target.value})}/>
@@ -1219,9 +1306,7 @@ function openProduct(p) {
                         <td style={{padding:8}}><input style={{...inputStyle,padding:6}} type="date" value={f.entry_date} onChange={e=>setEntryEdit({...f, entry_date:e.target.value})}/></td>
                         <td style={{padding:8}}>
                           <select style={{...inputStyle,padding:6,marginBottom:6}} value={f.entry_type} onChange={e=>setEntryEdit({...f, entry_type:e.target.value})}>
-                            <option value="purchase">পণ্য কেনা</option>
-                            <option value="investment">বিনিয়োগ</option>
-                            <option value="expense">অন্যান্য খরচ</option>
+                            {TYPES.map(x => <option key={x.v} value={x.v}>{x.l}</option>)}
                           </select>
                           {f.entry_type === 'purchase' && (
                             <select style={{...inputStyle,padding:6}} value={f.product_id} onChange={e=>setEntryEdit({...f, product_id:e.target.value})}>
@@ -1253,14 +1338,15 @@ function openProduct(p) {
                     );
                   }
                   const prod = products.find(p => String(p.id) === String(en.product_id));
-                  const typeTxt = en.entry_type === 'purchase' ? 'পণ্য কেনা' : en.entry_type === 'investment' ? 'বিনিয়োগ' : 'অন্যান্য খরচ';
-                  const who = en.entry_type === 'investment' ? (en.partner === 'owner' ? 'আপনি' : 'পার্টনার') : '';
+                  const ty = typeOf(en.entry_type);
                   const what = en.entry_type === 'purchase' ? (prod?.name || 'পণ্য') : '';
+                  const who = en.entry_type === 'investment' ? whoOf(en.partner) : '';
+                  const label = ty.l.replace(/^\S+\s/, '');
                   return (
-                    <tr key={en.id} style={{borderBottom:'1px solid #e2e8f0'}}>
+                    <tr key={en.id} style={{borderBottom:'1px solid #e2e8f0',background:ty.bg}}>
                       <td style={{padding:10}}>{en.entry_date}</td>
-                      <td style={{padding:10}}>{typeTxt}{who ? ` (${who})` : ''}</td>
-                      <td style={{padding:10}}>{[what, en.qty ? `${en.qty} টি` : '', en.note].filter(Boolean).join(' — ')}</td>
+                      <td style={{padding:10,color:ty.c,fontWeight:700}}>{label}{who ? ' (' + who + ')' : ''}</td>
+                      <td style={{padding:10}}>{[what, en.qty ? en.qty + ' টি' : '', en.note].filter(Boolean).join(' — ')}</td>
                       <td style={{padding:10,fontWeight:700}}>{money(en.amount)}</td>
                       <td style={{padding:10}}>
                         <div style={{display:'flex',gap:6}}>
