@@ -1079,7 +1079,7 @@ function openProduct(p) {
       { v: 'purchase', l: '🥭 পণ্য কেনা / কাঁচামাল (বিক্রিতে লাভে হিসাব)', c: '#d97706', bg: '#fffbeb' }
     ];
     const typeOf = v => TYPES.find(x => x.v === v) || TYPES[0];
-    const whoOf = pt => (pt === 'owner' ? 'আপনি' : 'পার্টনার');
+    const whoOf = pt => (pt === 'owner' ? 'আনাস' : 'সবুজ');
 
     // বিক্রয় (শুধু পেইড, বাতিল নয়)
     const paidOrders = orders.filter(o => o.status !== 'Cancelled' && o.payment_status === 'paid');
@@ -1119,8 +1119,8 @@ function openProduct(p) {
     const partnerLine = Math.abs(diff) < 0.5
       ? 'দুজনের বিনিয়োগ সমান আছে।'
       : diff > 0
-        ? 'পার্টনার আপনাকে দিবে ৳ ' + Math.round(diff).toLocaleString('en-BD')
-        : 'আপনি পার্টনারকে দিবেন ৳ ' + Math.round(-diff).toLocaleString('en-BD');
+        ? 'সবুজ আনাসকে দিবে ৳ ' + Math.round(diff).toLocaleString('en-BD')
+        : 'আনাস সবুজকে দিবে ৳ ' + Math.round(-diff).toLocaleString('en-BD');
 
     // ব্যবসার নগদ টাকা = বিনিয়োগ + বিক্রয় − পণ্য কেনা − সম্পদ − দৈনন্দিন খরচ
     const cash = invTotal + salesCash - purchasesTotal - assetsTotal - dailyExp;
@@ -1277,8 +1277,8 @@ function openProduct(p) {
         <div style={{...panel, borderLeft:'5px solid #2563eb'}}>
           <h3 style={{marginTop:0}}>💰 বিনিয়োগ ও পার্টনার হিসাব</h3>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(180px, 1fr))',gap:12,marginBottom:15}}>
-            {card('আপনার বিনিয়োগ', money(invOwner), '#2563eb')}
-            {card('পার্টনারের বিনিয়োগ', money(invPartner), '#7c3aed')}
+            {card('আনাসের বিনিয়োগ', money(invOwner), '#2563eb')}
+            {card('সবুজের বিনিয়োগ', money(invPartner), '#7c3aed')}
             {card('প্রতিজনের সমান অংশ', money(half), '#0f766e')}
           </div>
           <div style={{padding:15,borderRadius:12,background:'#fef9c3',border:'1px solid #facc15',fontWeight:700,fontSize:16}}>
@@ -1314,8 +1314,8 @@ function openProduct(p) {
             )}
             {entryForm.type === 'investment' && (
               <select style={inputStyle} value={entryForm.partner} onChange={e=>setEntryForm({...entryForm, partner:e.target.value})}>
-                <option value="owner">আপনি</option>
-                <option value="partner">পার্টনার</option>
+                <option value="owner">আনাস</option>
+                <option value="partner">সবুজ</option>
               </select>
             )}
             <input style={inputStyle} required type="number" min="0" step="0.01" placeholder="টাকার পরিমাণ" value={entryForm.amount} onChange={e=>setEntryForm({...entryForm, amount:e.target.value})}/>
@@ -1360,8 +1360,8 @@ function openProduct(p) {
                           )}
                           {f.entry_type === 'investment' && (
                             <select style={{...inputStyle,padding:6}} value={f.partner} onChange={e=>setEntryEdit({...f, partner:e.target.value})}>
-                              <option value="owner">আপনি</option>
-                              <option value="partner">পার্টনার</option>
+                              <option value="owner">আনাস</option>
+                              <option value="partner">সবুজ</option>
                             </select>
                           )}
                         </td>
