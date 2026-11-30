@@ -72,6 +72,8 @@ function currentPageLang() {
   return en > bn ? 'en' : 'bn';
 }
 
+const unitsOf = v => (Number(v.units) > 0 ? Number(v.units) : 1);
+
 export default function App() {
   const [tab, setTab] = useState(() => {
     if (typeof window === 'undefined') return 'shop';
@@ -634,7 +636,7 @@ function openProduct(p) {
       const row = {
         product_id: pid, label: String(v.label).trim(), price: Number(v.price) || 0,
         stock: Number(v.stock) || 0, sort: i, image_url: v.image_url || null,
-        units: Math.max(1, Number(v.units) || 1), description: v.description || '',
+        units: unitsOf(v), description: v.description || '',
         benefits: v.benefits || '', drawbacks: v.drawbacks || ''
       };
       if (v.id) {
@@ -661,7 +663,7 @@ function openProduct(p) {
       let vars = (source.variants || []).filter(v => String(v.label || '').trim());
       const shared = !!source.shared_pool && vars.length > 0;
       const pool = shared ? Number(source.base_stock || 0) : 0;
-      if (shared) vars = vars.map(v => ({ ...v, stock: Math.floor(pool / Math.max(1, Number(v.units) || 1)) }));
+      if (shared) vars = vars.map(v => ({ ...v, stock: Math.floor(pool / unitsOf(v)) }));
       // মূল বিবরণ বদলালে যে সাইজের লেখা আগের মূল লেখার সমান ছিল, সেগুলো নতুনটার সাথে নিজে থেকে আপডেট হবে
       if (editOrig) {
         const same = (a, b) => String(a || '').trim() === String(b || '').trim();
@@ -1004,7 +1006,7 @@ function openProduct(p) {
         const { error: se } = await supabase.from('products').update({ base_stock: pool, stock: pool }).eq('id', e.id);
         if (se) return setNotice('স্টক সেভ হয়নি: ' + se.message);
         for (const v of (prod.product_variants || [])) {
-          await supabase.from('product_variants').update({ stock: Math.floor(pool / Math.max(1, Number(v.units) || 1)) }).eq('id', v.id);
+          await supabase.from('product_variants').update({ stock: Math.floor(pool / unitsOf(v)) }).eq('id', v.id);
         }
       } else if ((prod.product_variants || []).length === 0) {
         const { error: se } = await supabase.from('products').update({ stock: Number(e.stock) }).eq('id', e.id);
@@ -1991,7 +1993,7 @@ function openProduct(p) {
                           একই স্টক পুল (যেমন 250g, 500g, 1kg একই মাল থেকে ভাগ হয়)
                         </label>
                         {(editing||newProduct).shared_pool && (
-                          <input style={{...inputStyle,marginBottom:10}} type="number" min="0" placeholder="মোট স্টক (ছোট ইউনিটে, যেমন 250g প্যাকেট সংখ্যা)" value={(editing||newProduct).base_stock ?? ''} onChange={e=>setProductField('base_stock', e.target.value)}/>
+                          <input style={{...inputStyle,marginBottom:10}} type="number" min="0" placeholder="মোট স্টক (কেজিতে, যেমন 25)" step="any" value={(editing||newProduct).base_stock ?? ''} onChange={e=>setProductField('base_stock', e.target.value)}/>
                         )}
                         {currentVariants().map((v, idx) => (
                           <div key={v.id || ('new' + idx)} style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:8,alignItems:'center',padding:8,borderRadius:10,background:idx===0?'#ecfdf5':'transparent',border:idx===0?'1px solid #34d399':'1px solid transparent'}}>
@@ -2003,9 +2005,9 @@ function openProduct(p) {
                             <input style={{...inputStyle,flex:'2 1 140px'}} placeholder="নাম (যেমন 20 গ্রাম)" value={v.label} onChange={e=>updateVariant(idx,'label',e.target.value)}/>
                             <input style={{...inputStyle,flex:'1 1 100px'}} type="number" placeholder="বিক্রয়মূল্য" value={v.price} onChange={e=>updateVariant(idx,'price',e.target.value)}/>
                             <input style={{...inputStyle,flex:'1 1 100px'}} type="number" placeholder="ক্রয়মূল্য" value={v.cost ?? ''} onChange={e=>updateVariant(idx,'cost',e.target.value)}/>
-                            <input style={{...inputStyle,flex:'1 1 110px'}} type="number" min="1" placeholder="কত ইউনিট (250g=1, 500g=2, 1kg=4)" value={v.units ?? 1} onChange={e=>updateVariant(idx,'units',e.target.value)}/>
+                            <input style={{...inputStyle,flex:'1 1 110px'}} type="number" min="0.001" step="any" placeholder="এক প্যাকে কত (কেজি): 0.5kg=0.5, 1kg=1" value={v.units ?? 1} onChange={e=>updateVariant(idx,'units',e.target.value)}/>
                             <input style={{...inputStyle,flex:'1 1 100px'}} type="number" placeholder="স্টক" disabled={!!(editing||newProduct).shared_pool}
-                              value={(editing||newProduct).shared_pool ? Math.floor(Number((editing||newProduct).base_stock || 0) / Math.max(1, Number(v.units) || 1)) : v.stock}
+                              value={(editing||newProduct).shared_pool ? Math.floor(Number((editing||newProduct).base_stock || 0) / unitsOf(v)) : v.stock}
                               onChange={e=>updateVariant(idx,'stock',e.target.value)}/>
                             <button type="button" onClick={()=>removeVariant(idx)} style={{...btn('#dc2626'),padding:'10px 14px'}}>✕</button>
                             <div style={{flexBasis:'100%',display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>
