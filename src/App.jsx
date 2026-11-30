@@ -327,7 +327,7 @@ export default function App() {
     setTempSettings(mergedSettings);
 
     if (session) {
-      const o = await supabase.from('orders').select('id,order_code,customer_name,phone,customer_email,address,trx_id,status,payment_status,total,created_at,user_id,order_items(id,order_id,product_id,variant_id,variant_label,product_name,qty,price,unit_price,line_total)').order('created_at', { ascending:false });
+      const o = await supabase.from('orders').select('id,order_code,customer_name,phone,customer_email,address,trx_id,status,payment_status,discount_pct,total,created_at,user_id,order_items(id,order_id,product_id,variant_id,variant_label,product_name,qty,price,unit_price,line_total)').order('created_at', { ascending:false });
       if (!o.error) {
         let ordList = o.data || [];
         if (isAdmin) {
@@ -797,14 +797,28 @@ function openProduct(p) {
   }
 
   function startOrderEdit(o) {
+    const sub = (o.order_items || []).reduce((s, i) => s + Number(i.price ?? i.unit_price ?? 0) * Number(i.qty || 0), 0);
+    const trx = o.trx_id || '';
+    const pm = trx === 'Hand Cash' ? 'Hand Cash' : trx === 'Cash on Delivery' ? 'Cash on Delivery' : 'bKash';
     setOrderEdit({
       id: o.id,
       order_code: o.order_code || '',
       customer_name: o.customer_name || '',
       phone: o.phone || '',
       customer_email: o.customer_email || '',
-      address: o.address || ''
+      address: o.address || '',
+      payment_method: pm,
+      trx_id: pm === 'bKash' ? trx : '',
+      payment_status: o.payment_status || 'payable',
+      discount: Number(o.discount_pct || 0),
+      total: Number(o.total || 0),
+      subtotal: sub
     });
+  }
+
+  function setOrderDiscount(d) {
+    const pct = Math.min(100, Math.max(0, Number(d) || 0));
+    setOrderEdit({ ...orderEdit, discount: pct, total: Math.round(orderEdit.subtotal * (1 - pct / 100) * 100) / 100 });
   }
 
   async function saveOrderEdit() {
@@ -812,17 +826,26 @@ function openProduct(p) {
     if (!e.order_code.trim()) return setNotice('অর্ডার আইডি খালি রাখা যাবে না।');
     if (!e.customer_name.trim()) return setNotice('গ্রাহকের নাম খালি রাখা যাবে না।');
     if (e.phone && e.phone.length !== 11) return setNotice('মোবাইল নম্বর ১১ ডিজিটের হতে হবে।');
-    const { error } = await supabase.from('orders').update({
-      order_code: e.order_code.trim(),
-      customer_name: e.customer_name.trim(),
-      phone: e.phone.trim(),
-      customer_email: e.customer_email.trim() || null,
-      address: e.address.trim()
-    }).eq('id', e.id);
+    if (e.payment_method === 'bKash' && !e.trx_id.trim()) return setNotice('বিকাশের ট্রানজেকশন আইডি লিখুন।');
+    const trx = e.payment_method === 'bKash' ? e.trx_id.trim() : e.payment_method;
+    setBusy(true);
+    const { error } = await supabase.rpc('admin_save_order', {
+      p_order_id: String(e.id),
+      p_order_code: e.order_code.trim(),
+      p_customer_name: e.customer_name.trim(),
+      p_phone: e.phone.trim(),
+      p_email: e.customer_email.trim(),
+      p_address: e.address.trim(),
+      p_trx: trx,
+      p_payment_status: e.payment_status,
+      p_discount: Number(e.discount) || 0,
+      p_total: Number(e.total)
+    });
+    setBusy(false);
     if (error) return setNotice('এডিট হয়নি: ' + error.message);
     setOrderEdit(null);
     await loadAll();
-    setNotice('অর্ডারের তথ্য আপডেট হয়েছে।');
+    setNotice('অর্ডার আপডেট হয়েছে।');
   }
 
   async function saveOrderItemPrice(item, value) {
@@ -1759,6 +1782,66 @@ function openProduct(p) {
             </div>
           )}
 
+          {orderEdit && (
+          <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.6)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:5000,padding:15}}>
+            <div style={{background:'#fff',borderRadius:16,padding:22,maxWidth:640,width:'100%',maxHeight:'92vh',overflowY:'auto'}}>
+              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:12}}>
+                <h3 style={{margin:0}}>✏️ অর্ডার এডিট: {orderEdit.order_code}</h3>
+                <button onClick={()=>setOrderEdit(null)} style={{...btn('#64748b'),padding:'4px 10px'}}>✕</button>
+              </div>
+              <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(230px, 1fr))',gap:12}}>
+                <label style={{display:'flex',flexDirection:'column',gap:4,fontWeight:600}}>অর্ডার আইডি
+                  <input style={inputStyle} value={orderEdit.order_code} onChange={e=>setOrderEdit({...orderEdit,order_code:e.target.value})}/>
+                </label>
+                <label style={{display:'flex',flexDirection:'column',gap:4,fontWeight:600}}>গ্রাহকের নাম
+                  <input style={inputStyle} value={orderEdit.customer_name} onChange={e=>setOrderEdit({...orderEdit,customer_name:e.target.value})}/>
+                </label>
+                <label style={{display:'flex',flexDirection:'column',gap:4,fontWeight:600}}>মোবাইল নম্বর
+                  <input style={inputStyle} type="tel" maxLength={11} value={orderEdit.phone} onChange={e=>setOrderEdit({...orderEdit,phone:e.target.value.replace(/\D/g,'')})}/>
+                </label>
+                <label style={{display:'flex',flexDirection:'column',gap:4,fontWeight:600}}>ইমেইল (ঐচ্ছিক)
+                  <input style={inputStyle} type="email" value={orderEdit.customer_email} onChange={e=>setOrderEdit({...orderEdit,customer_email:e.target.value})}/>
+                </label>
+                <label style={{display:'flex',flexDirection:'column',gap:4,fontWeight:600,gridColumn:'1 / -1'}}>ঠিকানা
+                  <textarea style={{...inputStyle,height:70}} value={orderEdit.address} onChange={e=>setOrderEdit({...orderEdit,address:e.target.value})}/>
+                </label>
+                <label style={{display:'flex',flexDirection:'column',gap:4,fontWeight:600}}>পেমেন্ট মাধ্যম
+                  <select style={inputStyle} value={orderEdit.payment_method} onChange={e=>setOrderEdit({...orderEdit,payment_method:e.target.value})}>
+                    <option value="Cash on Delivery">ক্যাশ অন ডেলিভারি</option>
+                    <option value="bKash">বিকাশ</option>
+                    <option value="Hand Cash">হ্যান্ড ক্যাশ</option>
+                  </select>
+                </label>
+                {orderEdit.payment_method === 'bKash' && (
+                  <label style={{display:'flex',flexDirection:'column',gap:4,fontWeight:600}}>বিকাশ TrxID
+                    <input style={inputStyle} value={orderEdit.trx_id} onChange={e=>setOrderEdit({...orderEdit,trx_id:e.target.value})}/>
+                  </label>
+                )}
+                <label style={{display:'flex',flexDirection:'column',gap:4,fontWeight:600}}>পেমেন্ট স্ট্যাটাস
+                  <select style={inputStyle} value={orderEdit.payment_status} onChange={e=>setOrderEdit({...orderEdit,payment_status:e.target.value})}>
+                    <option value="payable">পেয়েবল</option>
+                    <option value="paid">পেইড</option>
+                    <option value="due">ডিউ</option>
+                  </select>
+                </label>
+                <label style={{display:'flex',flexDirection:'column',gap:4,fontWeight:600}}>ডিসকাউন্ট (%)
+                  <input style={inputStyle} type="number" min="0" max="100" step="0.5" value={orderEdit.discount} onChange={e=>setOrderDiscount(e.target.value)}/>
+                </label>
+                <label style={{display:'flex',flexDirection:'column',gap:4,fontWeight:600}}>মোট টাকা (ম্যানুয়াল)
+                  <input style={inputStyle} type="number" min="0" step="0.01" value={orderEdit.total} onChange={e=>setOrderEdit({...orderEdit,total:e.target.value})}/>
+                </label>
+              </div>
+              <div style={{marginTop:12,padding:12,borderRadius:10,background:'#f8fafc',border:'1px solid #e2e8f0',fontSize:14}}>
+                পণ্যের সাবটোটাল: <b>{money(orderEdit.subtotal)}</b> · ডিসকাউন্ট: <b>{money(orderEdit.subtotal - Number(orderEdit.total || 0))}</b> · কাস্টমার দিবে: <b style={{color:'#059669'}}>{money(orderEdit.total)}</b>
+              </div>
+              <div style={{display:'flex',gap:10,marginTop:14}}>
+                <button onClick={saveOrderEdit} disabled={busy} style={btn('#059669')}>সেভ করুন</button>
+                <button onClick={()=>setOrderEdit(null)} style={btn('#64748b')}>বাতিল</button>
+              </div>
+            </div>
+          </div>
+        )}
+
           {tab==='accounts' && isAdmin && renderAccounts()}
 
           {tab==='admin' && (
@@ -2183,7 +2266,7 @@ function openProduct(p) {
                                 </div>
                               </td>
                             </tr>
-                          {orderEdit?.id === o.id && (
+                          {false && orderEdit?.id === o.id && (
                             <tr>
                               <td colSpan={8} style={{padding:15,background:'#fffbeb'}}>
                                 <b>অর্ডার এডিট: {orderEdit.order_code}</b>
