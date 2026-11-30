@@ -1252,7 +1252,7 @@ function openProduct(p) {
                   const sold = pick(ov.sold_override, auto.sold);
                   const profit = pick(ov.profit_override, auto.profit);
                   const started = pieces > 0 || sold > 0;
-                  const loss = Math.max(0, spent - profit);
+                  const loss = Math.max(0, -profit); // শুধু বিক্রি হওয়া মালে প্রকৃত ক্ষতি; অবিক্রিত মালের খরচ লোকসান নয়
                   const hasVars = (p.product_variants || []).length > 0;
                   const isEd = rowEdit?.id === p.id;
                   const inp = (k, autoVal, w = 100) => (
