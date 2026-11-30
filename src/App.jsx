@@ -3,7 +3,7 @@ import { supabase, isConfigured } from './lib/supabase';
 
 const DEFAULT_SETTINGS = {
   owner: {
-    name: 'Md. Anasur Rahman',
+    name: 'Md. Anisur Rahman',
     email: 'anasurrahman5@gmail.com',
     phone: '01722023943',
     address: 'আশুগঞ্জ, ব্রাহ্মণবাড়িয়া, বাংলাদেশ',
@@ -239,6 +239,14 @@ export default function App() {
     setCheckout(c => ({ ...c, name: c.name || d.name, phone: c.phone || d.phone, email: c.email || d.email, address: c.address || d.address }));
     setProfileForm({ name: d.name, phone: d.phone, address: d.address });
   }, [session?.user?.id]);
+
+  async function deleteCustomerCart(c) {
+    if (!confirm('এই কাস্টমারের কার্টটি মুছে ফেলতে চান?')) return;
+    const { error } = await supabase.from('customer_carts').delete().eq('user_id', c.user_id);
+    if (error) return setNotice('কার্ট মোছা যায়নি: ' + error.message);
+    await loadCarts();
+    setNotice('কার্টটি মুছে ফেলা হয়েছে।');
+  }
 
   async function loadCarts() {
     const { data, error } = await supabase.from('customer_carts').select('*').order('updated_at', { ascending: false });
@@ -2089,7 +2097,10 @@ function openProduct(p) {
                               <div key={idx} style={{fontSize:14}}>• {it.name}{it.variant_label ? ' ('+it.variant_label+')' : ''} × {it.qty}</div>
                             ))}
                             <div style={{marginTop:8,fontWeight:700,color:'#059669'}}>মোট: {money(c.total)}</div>
-                            <small style={{color:'#64748b'}}>সর্বশেষ আপডেট: {new Date(c.updated_at).toLocaleString()}</small>
+                            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginTop:8,flexWrap:'wrap'}}>
+                              <small style={{color:'#64748b'}}>সর্বশেষ আপডেট: {new Date(c.updated_at).toLocaleString()}</small>
+                              <button onClick={()=>deleteCustomerCart(c)} style={{...btn('#dc2626'),padding:'4px 10px',fontSize:12}}>ডিলিট</button>
+                            </div>
                           </div>
                         ))}
                       </div>
