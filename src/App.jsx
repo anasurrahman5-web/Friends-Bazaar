@@ -112,6 +112,7 @@ export default function App() {
   const [orderEdit, setOrderEdit] = useState(null);
   const [entries, setEntries] = useState([]);
   const [pAcc, setPAcc] = useState({});
+  const [orderSearch, setOrderSearch] = useState('');
   const [rowEdit, setRowEdit] = useState(null);
   const [entryEdit, setEntryEdit] = useState(null);
   const [recovery, setRecovery] = useState(false);
@@ -327,7 +328,7 @@ export default function App() {
     setTempSettings(mergedSettings);
 
     if (session) {
-      const o = await supabase.from('orders').select('id,order_code,customer_name,phone,customer_email,address,trx_id,status,payment_status,due_amount,discount_pct,total,created_at,user_id,order_items(id,order_id,product_id,variant_id,variant_label,product_name,qty,price,unit_price,line_total)').order('created_at', { ascending:false });
+      const o = await supabase.from('orders').select('id,order_no,order_code,customer_name,phone,customer_email,address,trx_id,status,payment_status,due_amount,discount_pct,total,created_at,user_id,order_items(id,order_id,product_id,variant_id,variant_label,product_name,qty,price,unit_price,line_total)').order('order_no', { ascending:true });
       if (!o.error) {
         let ordList = o.data || [];
         if (isAdmin) {
@@ -802,6 +803,19 @@ function openProduct(p) {
     if (!confirm('পার্টনারকে তালিকা থেকে সরাতে চান?')) return;
     await supabase.from('partners').delete().eq('id', id);
     await loadAll();
+  }
+
+  function filteredOrders() {
+    const q = orderSearch.trim().toLowerCase();
+    if (!q) return orders;
+    const qd = q.replace(/\D/g, '');
+    return orders.filter(o => {
+      const code = String(o.order_code || '').toLowerCase();
+      const name = String(o.customer_name || '').toLowerCase();
+      const phone = String(o.phone || '').replace(/\D/g, '');
+      const prod = (o.order_items || []).map(i => String(i.product_name || '').toLowerCase()).join(' ');
+      return code.includes(q) || name.includes(q) || prod.includes(q) || (qd && phone.includes(qd));
+    });
   }
 
   function startOrderEdit(o) {
@@ -2224,24 +2238,29 @@ function openProduct(p) {
                   {/* অর্ডার লিস্ট ও ইনভয়েস ম্যানেজমেন্ট */}
                   <div style={panel}>
                     <h3>📦 কাস্টমার অর্ডারসমূহ ও ইনভয়েস ম্যানেজমেন্ট</h3>
+                    <div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',marginTop:8}}>
+                      <input style={{...inputStyle,flex:'1 1 280px',maxWidth:420}} placeholder="🔍 অর্ডার কোড, গ্রাহকের নাম, ফোন বা পণ্য দিয়ে খুঁজুন" value={orderSearch} onChange={e=>setOrderSearch(e.target.value)}/>
+                      {orderSearch && <button type="button" onClick={()=>setOrderSearch('')} style={{...btn('#64748b'),padding:'8px 14px'}}>মুছুন</button>}
+                      <span style={{color:'#64748b',fontSize:13}}>{filteredOrders().length} টি অর্ডার</span>
+                    </div>
                     <div style={{overflowX:'auto'}}>
                       <table style={{width:'100%',borderCollapse:'collapse',marginTop:10,fontSize:14}}>
                         <thead>
                           <tr style={{background:'#f1f5f9',textAlign:'left'}}>
-                            <th style={{padding:10}}>অর্ডার কোড</th>
-                            <th style={{padding:10}}>পণ্য ও পরিমাণ</th>
-                            <th style={{padding:10}}>গ্রাহক</th>
-                            <th style={{padding:10}}>ঠিকানা ও ফোন</th>
-                            <th style={{padding:10}}>পেমেন্ট মাধ্যম</th>
-                            <th style={{padding:10}}>মোট টাকা</th>
-                            <th style={{padding:10}}>স্ট্যাটাস</th>
-                            <th style={{padding:10}}>ইনভয়েস ও ডিলিট</th>
+                            <th style={{padding:10,width:'8%',textAlign:'left'}}>অর্ডার কোড</th>
+                            <th style={{padding:10,width:'24%',textAlign:'left'}}>পণ্য ও পরিমাণ</th>
+                            <th style={{padding:10,width:'10%',textAlign:'left'}}>গ্রাহক</th>
+                            <th style={{padding:10,width:'15%',textAlign:'left'}}>ঠিকানা ও ফোন</th>
+                            <th style={{padding:10,width:'11%',textAlign:'left'}}>পেমেন্ট মাধ্যম</th>
+                            <th style={{padding:10,width:'9%',textAlign:'left'}}>মোট টাকা</th>
+                            <th style={{padding:10,width:'12%',textAlign:'left'}}>স্ট্যাটাস</th>
+                            <th style={{padding:10,width:'11%',textAlign:'center'}}>ইনভয়েস ও ডিলিট</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {orders.map(o=>(<React.Fragment key={o.id}>
+                          {filteredOrders().map(o=>(<React.Fragment key={o.id}>
                             <tr key={o.id} style={{borderBottom:'1px solid #e2e8f0', background: o.status==='Cancelled' ? '#fef2f2' : 'transparent'}}>
-                              <td style={{padding:10,fontWeight:700}}>{o.order_code}</td>
+                              <td style={{padding:10,fontWeight:700}}>{o.order_code}{o.order_no ? <div style={{fontSize:11,color:'#64748b',fontWeight:500}}>নং {o.order_no}</div> : null}</td>
                               <td style={{padding:10,minWidth:140}}>
                                 {(o.order_items||[]).map(item=>(
                                   <div key={item.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,marginBottom:6}}>
@@ -2289,7 +2308,7 @@ function openProduct(p) {
                                 {o.payment_status === 'due' && <div style={{fontSize:12,color:'#dc2626',marginTop:4}}>ডিউ: {money(o.due_amount)}</div>}
                               </td>
                               <td style={{padding:10}}>
-                                <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+                                <div style={{display:'flex',gap:6,flexWrap:'wrap',justifyContent:'center'}}>
                                   <button onClick={()=>downloadInvoice(o)} style={{padding:'6px 12px',background:'#0284c7',color:'#fff',border:0,borderRadius:6,cursor:'pointer',fontWeight:600}}>📥 প্রিন্ট</button>
                                   <button onClick={()=>startOrderEdit(o)} style={{padding:'6px 12px',background:'#7c3aed',color:'#fff',border:0,borderRadius:6,cursor:'pointer',fontWeight:600}}>✏️ এডিট</button>
                                   <button onClick={()=>deleteOrder(o)} style={{padding:'6px 12px',background:'#dc2626',color:'#fff',border:0,borderRadius:6,cursor:'pointer',fontWeight:600}}>🗑️ ডিলিট</button>
