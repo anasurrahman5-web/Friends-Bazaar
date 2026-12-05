@@ -466,7 +466,7 @@ export default function App() {
     e.preventDefault();
     if (!cart.length) return;
 
-    if (checkout.phone.length !== 11) {
+    if (checkout.phone && checkout.phone.length !== 11) {
       return setNotice('মোবাইল নম্বর অবশ্যই ১১ ডিজিটের হতে হবে।');
     }
 
@@ -848,7 +848,7 @@ function openProduct(p) {
     const e = orderEdit;
     if (!e.order_code.trim()) return setNotice('অর্ডার আইডি খালি রাখা যাবে না।');
     if (!e.customer_name.trim()) return setNotice('গ্রাহকের নাম খালি রাখা যাবে না।');
-    if (e.phone && e.phone.length !== 11) return setNotice('মোবাইল নম্বর ১১ ডিজিটের হতে হবে।');
+    if (/^\d+$/.test(e.phone) && e.phone.length !== 11) return setNotice('মোবাইল নম্বর ১১ ডিজিটের হতে হবে, অথবা ডট/হাইফেন বা খালি রাখুন।');
     if (e.payment_method === 'bKash' && !e.trx_id.trim()) return setNotice('বিকাশের ট্রানজেকশন আইডি লিখুন।');
     const trx = e.payment_method === 'bKash' ? e.trx_id.trim() : e.payment_method;
     setBusy(true);
@@ -870,6 +870,17 @@ function openProduct(p) {
     setOrderEdit(null);
     await loadAll();
     setNotice('অর্ডার আপডেট হয়েছে।');
+  }
+
+  const [phoneDraft, setPhoneDraft] = useState({});
+  async function saveCustomerPhone(o) {
+    const v = String(phoneDraft[o.id] || '').replace(/\D/g, '');
+    if (v.length !== 11) return setNotice('মোবাইল নম্বর ১১ ডিজিটের হতে হবে।');
+    const { error } = await supabase.rpc('customer_set_phone', { p_order_id: String(o.id), p_phone: v });
+    if (error) return setNotice('নম্বর যোগ হয়নি: ' + error.message);
+    setPhoneDraft({ ...phoneDraft, [o.id]: '' });
+    await loadAll();
+    setNotice('আপনার মোবাইল নম্বর যোগ হয়েছে।');
   }
 
   async function saveOrderItemPrice(item, value) {
@@ -957,7 +968,7 @@ function openProduct(p) {
 
           <div style="margin-bottom: 20px;">
             <p style="margin:4px 0;"><b>${T.name}:</b> ${order.customer_name}</p>
-            <p style="margin:4px 0;"><b>${T.phone}:</b> ${order.phone}</p>
+            <p style="margin:4px 0;"><b>${T.phone}:</b> ${order.phone || '—'}</p>
             <p style="margin:4px 0;"><b>${T.address}:</b> ${order.address}</p>
             <p style="margin:4px 0;"><b>${T.pay}:</b> ${payTxt}</p>
             ${order.trx_id !== 'Cash on Delivery' && order.trx_id !== 'Hand Cash' ? `<p style="margin:4px 0;"><b>${T.trx}:</b> ${order.trx_id}</p>` : ''}
@@ -1491,7 +1502,7 @@ function openProduct(p) {
           <div style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}>
             <button style={btn(tab==='shop'?'#38bdf8':'#334155')} onClick={()=>goTab('shop')}>🛍️ শপ</button>
             <button style={btn(tab==='cart'?'#38bdf8':'#334155')} onClick={()=>goTab('cart')}>🛒 কার্ট ({cart.reduce((a,b)=>a+b.qty,0)})</button>
-            <button style={btn(tab==='account'?'#38bdf8':'#334155')} onClick={()=>goTab('account')}>{session ? '👤 অ্যাকাউন্ট' : '👤 লগইন'}</button>
+            <button style={btn(tab==='account'?'#38bdf8':'#334155')} onClick={()=>goTab('account')}>{session ? '👤 আমার অ্যাকাউন্ট' : '👤 লগইন'}</button>
             
             {isAdmin && (
               <button style={btn(tab==='accounts'?'#38bdf8':'#334155')} onClick={()=>goTab('accounts')}>📊 হিসাব</button>
@@ -1725,10 +1736,10 @@ function openProduct(p) {
                     {/* ফোন নম্বর (১১ ডিজিট নিশ্চিতকরণ) */}
                     <input 
                       style={inputStyle} 
-                      required 
+                      
                       type="tel"
                       maxLength={11}
-                      placeholder="মোবাইল নম্বর (যেমন: 017xxxxxxxx)" 
+                      placeholder="মোবাইল নম্বর (ঐচ্ছিক, পরে যোগ করতে পারবেন)" 
                       value={checkout.phone} 
                       onChange={e=>{
                         const val = e.target.value.replace(/\D/g, '');
@@ -1805,6 +1816,12 @@ function openProduct(p) {
                           <span style={{fontWeight:700,color:o.status==='Cancelled'?'#dc2626':o.status==='Completed'?'#059669':'#d97706'}}>{o.status}</span>
                         </div>
                         <div style={{fontSize:13,color:'#64748b',margin:'4px 0'}}>{new Date(o.created_at).toLocaleString()}</div>
+                        {(!o.phone || !/\d/.test(o.phone)) && (
+                          <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',margin:'6px 0'}}>
+                            <input style={{...inputStyle,width:200,padding:8}} type="tel" maxLength={11} placeholder="আপনার মোবাইল নম্বর যোগ করুন" value={phoneDraft[o.id] || ''} onChange={e=>setPhoneDraft({...phoneDraft,[o.id]:e.target.value.replace(/\D/g,'')})}/>
+                            <button type="button" onClick={()=>saveCustomerPhone(o)} style={{...btn('#0284c7'),padding:'8px 12px',fontSize:13}}>নম্বর যোগ করুন</button>
+                          </div>
+                        )}
                         {(o.order_items||[]).map(item=>(
                           <div key={item.id} style={{fontSize:14}}>• {item.product_name || item.products?.name || 'পণ্য'} × {item.qty}</div>
                         ))}
@@ -1835,7 +1852,7 @@ function openProduct(p) {
                   <input style={inputStyle} value={orderEdit.customer_name} onChange={e=>setOrderEdit({...orderEdit,customer_name:e.target.value})}/>
                 </label>
                 <label style={{display:'flex',flexDirection:'column',gap:4,fontWeight:600}}>মোবাইল নম্বর
-                  <input style={inputStyle} type="tel" maxLength={11} value={orderEdit.phone} onChange={e=>setOrderEdit({...orderEdit,phone:e.target.value.replace(/\D/g,'')})}/>
+                  <input style={inputStyle} type="text" maxLength={30} value={orderEdit.phone} onChange={e=>setOrderEdit({...orderEdit,phone:e.target.value})}/>
                 </label>
                 <label style={{display:'flex',flexDirection:'column',gap:4,fontWeight:600}}>ইমেইল (ঐচ্ছিক)
                   <input style={inputStyle} type="email" value={orderEdit.customer_email} onChange={e=>setOrderEdit({...orderEdit,customer_email:e.target.value})}/>
@@ -2260,7 +2277,7 @@ function openProduct(p) {
                         <tbody>
                           {filteredOrders().map(o=>(<React.Fragment key={o.id}>
                             <tr key={o.id} style={{borderBottom:'1px solid #e2e8f0', background: o.status==='Cancelled' ? '#fef2f2' : 'transparent'}}>
-                              <td style={{padding:10,fontWeight:700}}>{o.order_code}{o.order_no ? <div style={{fontSize:11,color:'#64748b',fontWeight:500}}>নং {o.order_no}</div> : null}</td>
+                              <td style={{padding:10,fontWeight:700}}>{o.order_code}{o.order_no ? <div style={{fontSize:11,color:'#64748b',fontWeight:500}}>নং {o.order_no}</div> : null}<div style={{fontSize:11,color:'#64748b',fontWeight:500}}>{new Date(o.created_at).toLocaleDateString('en-GB')}</div></td>
                               <td style={{padding:10,minWidth:140}}>
                                 {(o.order_items||[]).map(item=>(
                                   <div key={item.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,marginBottom:6}}>
@@ -2327,7 +2344,7 @@ function openProduct(p) {
                                     <input style={inputStyle} value={orderEdit.customer_name} onChange={e=>setOrderEdit({...orderEdit,customer_name:e.target.value})}/>
                                   </label>
                                   <label style={{display:'flex',flexDirection:'column',gap:4,fontWeight:600}}>মোবাইল নম্বর
-                                    <input style={inputStyle} type="tel" maxLength={11} value={orderEdit.phone} onChange={e=>setOrderEdit({...orderEdit,phone:e.target.value.replace(/\D/g,'')})}/>
+                                    <input style={inputStyle} type="text" maxLength={30} value={orderEdit.phone} onChange={e=>setOrderEdit({...orderEdit,phone:e.target.value})}/>
                                   </label>
                                   <label style={{display:'flex',flexDirection:'column',gap:4,fontWeight:600}}>ইমেইল (ঐচ্ছিক)
                                     <input style={inputStyle} type="email" value={orderEdit.customer_email} onChange={e=>setOrderEdit({...orderEdit,customer_email:e.target.value})}/>
