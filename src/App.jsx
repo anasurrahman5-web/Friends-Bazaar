@@ -1504,8 +1504,8 @@ function openProduct(p) {
 
         {notice && <div onClick={()=>setNotice('')} style={{background:'#38bdf8',color:'#0f172a',padding:12,textAlign:'center',cursor:'pointer',fontWeight:600}}>{notice} ✕</div>}
         
-        <main className="fb-wrap" style={{maxWidth:1200,margin:'30px auto',padding:'0 20px'}}>
-          <style>{`.fb-wrap table{width:100%;table-layout:fixed;border-collapse:collapse}.fb-wrap th,.fb-wrap td{padding:6px 5px !important;font-size:12px;word-break:break-word;overflow-wrap:anywhere;vertical-align:top}.fb-wrap input,.fb-wrap select,.fb-wrap textarea{min-width:0}`}</style>
+        <main className="fb-wrap" style={{width:'100%',maxWidth:'100%',boxSizing:'border-box',margin:'20px 0',padding:'0 14px'}}>
+          <style>{`.fb-wrap table{width:100%;table-layout:auto;border-collapse:collapse}.fb-wrap th,.fb-wrap td{padding:8px 6px !important;font-size:13px;vertical-align:middle;white-space:normal;overflow-wrap:anywhere}.fb-wrap td > div{min-height:0}.fb-wrap input,.fb-wrap select,.fb-wrap textarea{min-width:0;max-width:100%}.fb-wrap td input[type=number]{width:90px}.fb-wrap td select{max-width:170px}`}</style>
           {tab==='shop' && (
             <div>
               <section style={{backgroundImage:`linear-gradient(#0f172acc,#1e293bcc),url("${settings.banner}")`,backgroundSize:'cover',backgroundPosition:'center',padding:'80px 20px',borderRadius:20,textAlign:'center',color:'#fff',marginBottom:40,boxShadow:'0 10px 25px rgba(0,0,0,0.1)'}}>
