@@ -327,7 +327,7 @@ export default function App() {
     setTempSettings(mergedSettings);
 
     if (session) {
-      const o = await supabase.from('orders').select('id,order_code,customer_name,phone,customer_email,address,trx_id,status,payment_status,discount_pct,total,created_at,user_id,order_items(id,order_id,product_id,variant_id,variant_label,product_name,qty,price,unit_price,line_total)').order('created_at', { ascending:false });
+      const o = await supabase.from('orders').select('id,order_code,customer_name,phone,customer_email,address,trx_id,status,payment_status,due_amount,discount_pct,total,created_at,user_id,order_items(id,order_id,product_id,variant_id,variant_label,product_name,qty,price,unit_price,line_total)').order('created_at', { ascending:false });
       if (!o.error) {
         let ordList = o.data || [];
         if (isAdmin) {
@@ -763,7 +763,15 @@ function openProduct(p) {
   }
 
   async function updatePaymentStatus(orderId, val) {
-    const { error } = await supabase.from('orders').update({ payment_status: val }).eq('id', orderId);
+    let due = 0;
+    if (val === 'due') {
+      const ord = orders.find(x => String(x.id) === String(orderId));
+      const ans = window.prompt('বাকি টাকা (ডিউ) কত? শুধু সংখ্যা লিখুন', String(ord?.total || 0));
+      if (ans === null) return;
+      due = Number(ans);
+      if (!(due >= 0)) return setNotice('সঠিক সংখ্যা লিখুন।');
+    }
+    const { error } = await supabase.from('orders').update({ payment_status: val, due_amount: due }).eq('id', orderId);
     if (error) setNotice('পেমেন্ট স্ট্যাটাস আপডেট হয়নি: ' + error.message);
     else { await loadAll(); setNotice('পেমেন্ট স্ট্যাটাস আপডেট হয়েছে।'); }
   }
@@ -810,6 +818,7 @@ function openProduct(p) {
       payment_method: pm,
       trx_id: pm === 'bKash' ? trx : '',
       payment_status: o.payment_status || 'payable',
+      due: Number(o.due_amount || 0),
       discount: Number(o.discount_pct || 0),
       total: Number(o.total || 0),
       subtotal: sub
@@ -839,7 +848,8 @@ function openProduct(p) {
       p_trx: trx,
       p_payment_status: e.payment_status,
       p_discount: Number(e.discount) || 0,
-      p_total: Number(e.total)
+      p_total: Number(e.total),
+      p_due: Number(e.due) || 0
     });
     setBusy(false);
     if (error) return setNotice('এডিট হয়নি: ' + error.message);
@@ -1115,21 +1125,34 @@ function openProduct(p) {
     const whoOf = pt => (pt === 'owner' ? 'আনাস' : 'সবুজ');
 
     // বিক্রয় (শুধু পেইড, বাতিল নয়)
-    const paidOrders = orders.filter(o => o.status !== 'Cancelled' && o.payment_status === 'paid');
-    const dueOrders = orders.filter(o => o.status !== 'Cancelled' && o.payment_status !== 'paid');
-    const salesCash = paidOrders.reduce((s, o) => s + Number(o.total || 0), 0);
-    const pendingRevenue = dueOrders.reduce((s, o) => s + Number(o.total || 0), 0);
+    // প্রতিটি অর্ডারের কতটুকু আদায় হয়েছে: পেইড = পুরো, ডিউ = (মোট − বাকি), পেয়েবল = ০
+    const activeOrders = orders.filter(o => o.status !== 'Cancelled');
+    const ratioOf = o => {
+      const tot = Number(o.total || 0);
+      if (tot <= 0 || o.payment_status === 'payable') return 0;
+      if (o.payment_status === 'paid') return 1;
+      return Math.max(0, Math.min(1, (tot - Number(o.due_amount || 0)) / tot));
+    };
+    const salesCash = activeOrders.reduce((s, o) => s + Number(o.total || 0) * ratioOf(o), 0);
+    const pendingRevenue = activeOrders.reduce((s, o) => s + Number(o.total || 0) * (1 - ratioOf(o)), 0);
 
     // পণ্যভিত্তিক বিক্রি ও বিক্রিত মালের খরচ
     const byProduct = {};
     const ensure = k => (byProduct[k] = byProduct[k] || { sold: 0, cogs: 0, pieces: 0, spent: 0 });
-    paidOrders.forEach(o => (o.order_items || []).forEach(oi => {
-      const r = ensure(String(oi.product_id));
-      const q = Number(oi.qty || 0);
-      r.sold += Number(oi.price ?? oi.unit_price ?? 0) * q;
-      r.cogs += Number(oi.unit_cost || 0) * q;
-      r.pieces += q;
-    }));
+    activeOrders.forEach(o => {
+      const rt = ratioOf(o);
+      if (rt <= 0) return;
+      const items = o.order_items || [];
+      const sub = items.reduce((s, oi) => s + Number(oi.price ?? oi.unit_price ?? 0) * Number(oi.qty || 0), 0);
+      const dfac = sub > 0 ? Number(o.total || 0) / sub : 1;
+      items.forEach(oi => {
+        const r = ensure(String(oi.product_id));
+        const q = Number(oi.qty || 0);
+        r.sold += Number(oi.price ?? oi.unit_price ?? 0) * q * dfac * rt;
+        r.cogs += Number(oi.unit_cost || 0) * q * rt;
+        r.pieces += q;
+      });
+    });
     const sumE = (type, partner) => entries
       .filter(e => e.entry_type === type && (partner === undefined || e.partner === partner))
       .reduce((s, e) => s + Number(e.amount || 0), 0);
@@ -1481,7 +1504,8 @@ function openProduct(p) {
 
         {notice && <div onClick={()=>setNotice('')} style={{background:'#38bdf8',color:'#0f172a',padding:12,textAlign:'center',cursor:'pointer',fontWeight:600}}>{notice} ✕</div>}
         
-        <main style={{maxWidth:1200,margin:'30px auto',padding:'0 20px'}}>
+        <main className="fb-wrap" style={{maxWidth:1200,margin:'30px auto',padding:'0 20px'}}>
+          <style>{`.fb-wrap table{width:100%;table-layout:fixed;border-collapse:collapse}.fb-wrap th,.fb-wrap td{padding:6px 5px !important;font-size:12px;word-break:break-word;overflow-wrap:anywhere;vertical-align:top}.fb-wrap input,.fb-wrap select,.fb-wrap textarea{min-width:0}`}</style>
           {tab==='shop' && (
             <div>
               <section style={{backgroundImage:`linear-gradient(#0f172acc,#1e293bcc),url("${settings.banner}")`,backgroundSize:'cover',backgroundPosition:'center',padding:'80px 20px',borderRadius:20,textAlign:'center',color:'#fff',marginBottom:40,boxShadow:'0 10px 25px rgba(0,0,0,0.1)'}}>
@@ -1821,9 +1845,14 @@ function openProduct(p) {
                   <select style={inputStyle} value={orderEdit.payment_status} onChange={e=>setOrderEdit({...orderEdit,payment_status:e.target.value})}>
                     <option value="payable">পেয়েবল</option>
                     <option value="paid">পেইড</option>
-                    <option value="due">ডিউ</option>
+                    <option value="due">Due</option>
                   </select>
                 </label>
+                {orderEdit.payment_status === 'due' && (
+                  <label style={{display:'flex',flexDirection:'column',gap:4,fontWeight:600}}>বাকি টাকা (ডিউ)
+                    <input style={inputStyle} type="number" min="0" step="0.01" value={orderEdit.due} onChange={e=>setOrderEdit({...orderEdit,due:e.target.value})}/>
+                  </label>
+                )}
                 <label style={{display:'flex',flexDirection:'column',gap:4,fontWeight:600}}>ডিসকাউন্ট (%)
                   <input style={inputStyle} type="number" min="0" max="100" step="0.5" value={orderEdit.discount} onChange={e=>setOrderDiscount(e.target.value)}/>
                 </label>
@@ -2213,7 +2242,7 @@ function openProduct(p) {
                           {orders.map(o=>(<React.Fragment key={o.id}>
                             <tr key={o.id} style={{borderBottom:'1px solid #e2e8f0', background: o.status==='Cancelled' ? '#fef2f2' : 'transparent'}}>
                               <td style={{padding:10,fontWeight:700}}>{o.order_code}</td>
-                              <td style={{padding:10,minWidth:230}}>
+                              <td style={{padding:10,minWidth:140}}>
                                 {(o.order_items||[]).map(item=>(
                                   <div key={item.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,marginBottom:6}}>
                                     <div style={{display:'flex',flexDirection:'column'}}>
@@ -2257,6 +2286,7 @@ function openProduct(p) {
                                     <option value="due">Due</option>
                                   </select>
                                 </div>
+                                {o.payment_status === 'due' && <div style={{fontSize:12,color:'#dc2626',marginTop:4}}>ডিউ: {money(o.due_amount)}</div>}
                               </td>
                               <td style={{padding:10}}>
                                 <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
