@@ -767,7 +767,7 @@ function openProduct(p) {
     let due = 0;
     if (val === 'due') {
       const ord = orders.find(x => String(x.id) === String(orderId));
-      const ans = window.prompt('বাকি টাকা (ডিউ) কত? শুধু সংখ্যা লিখুন', String(ord?.total || 0));
+      const ans = window.prompt('বাকি টাকা (DUE) কত? শুধু সংখ্যা লিখুন', String(ord?.total || 0));
       if (ans === null) return;
       due = Number(ans);
       if (!(due >= 0)) return setNotice('সঠিক সংখ্যা লিখুন।');
@@ -902,7 +902,7 @@ function openProduct(p) {
       pay: 'পেমেন্ট মাধ্যম', cod: 'ক্যাশ অন ডেলিভারি', bkash: 'বিকাশ', hand: 'হ্যান্ড ক্যাশ', trx: 'বিকাশ TrxID',
       status: 'অর্ডার স্ট্যাটাস', item: 'পণ্যের নাম', qty: 'পরিমাণ', price: 'মূল্য', total: 'মোট', pcs: 'টি',
       thanks: 'আমাদের সাথে থাকার জন্য ধন্যবাদ!', product: 'পণ্য',
-      payable: 'মোট পেয়েবল', paid: 'মোট পেইড', due: 'মোট ডিউ',
+      payable: 'মোট পেয়েবল', paid: 'মোট পেইড', due: 'মোট DUE',
       pending: 'অপেক্ষমাণ', processing: 'প্রক্রিয়াধীন', completed: 'সম্পন্ন', cancelled: 'বাতিল'
     };
     const statusTxt = { Pending: T.pending, Processing: T.processing, Completed: T.completed, Cancelled: T.cancelled };
@@ -1139,7 +1139,7 @@ function openProduct(p) {
     const whoOf = pt => (pt === 'owner' ? 'আনাস' : 'সবুজ');
 
     // বিক্রয় (শুধু পেইড, বাতিল নয়)
-    // প্রতিটি অর্ডারের কতটুকু আদায় হয়েছে: পেইড = পুরো, ডিউ = (মোট − বাকি), পেয়েবল = ০
+    // প্রতিটি অর্ডারের কতটুকু আদায় হয়েছে: পেইড = পুরো, DUE = (মোট − বাকি), পেয়েবল = ০
     const activeOrders = orders.filter(o => o.status !== 'Cancelled');
     const ratioOf = o => {
       const tot = Number(o.total || 0);
@@ -1235,7 +1235,7 @@ function openProduct(p) {
           {card('নেট প্রফিট', money(netProfit), netProfit >= 0 ? '#7c3aed' : '#dc2626')}
           {card('ব্যবসার নগদ টাকা', money(cash), '#0f766e')}
           {card('অবিক্রিত মালের মূল্য', money(stockValue), '#d97706')}
-          {card('পেমেন্ট বাকি (ডিউ/পেয়েবল)', money(pendingRevenue), '#64748b')}
+          {card('পেমেন্ট বাকি (DUE/পেয়েবল)', money(pendingRevenue), '#64748b')}
         </div>
 
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(300px, 1fr))',gap:20}}>
@@ -1863,7 +1863,7 @@ function openProduct(p) {
                   </select>
                 </label>
                 {orderEdit.payment_status === 'due' && (
-                  <label style={{display:'flex',flexDirection:'column',gap:4,fontWeight:600}}>বাকি টাকা (ডিউ)
+                  <label style={{display:'flex',flexDirection:'column',gap:4,fontWeight:600}}>বাকি টাকা (DUE)
                     <input style={inputStyle} type="number" min="0" step="0.01" value={orderEdit.due} onChange={e=>setOrderEdit({...orderEdit,due:e.target.value})}/>
                   </label>
                 )}
@@ -2305,7 +2305,7 @@ function openProduct(p) {
                                     <option value="due">Due</option>
                                   </select>
                                 </div>
-                                {o.payment_status === 'due' && <div style={{fontSize:12,color:'#dc2626',marginTop:4}}>ডিউ: {money(o.due_amount)}</div>}
+                                {o.payment_status === 'due' && <div style={{fontSize:12,color:'#dc2626',marginTop:4}}>DUE: {money(o.due_amount)}</div>}
                               </td>
                               <td style={{padding:10}}>
                                 <div style={{display:'flex',gap:6,flexWrap:'wrap',justifyContent:'center'}}>
