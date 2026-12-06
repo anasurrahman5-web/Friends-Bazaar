@@ -1281,7 +1281,10 @@ function openProduct(p) {
         </div>
 
         <div style={panel}>
-          <h3 style={{marginTop:0}}>🥭 প্রতিটি পণ্যের হিসাব</h3>
+          <h3 style={{marginTop:0}}>🥭 প্রতিটি পণ্যের আলাদা বিস্তারিত লাভ-লোকসান</h3>
+          <div style={{background:'#fffbeb',border:'1px solid #fde68a',borderRadius:10,padding:'10px 14px',fontSize:13,color:'#78350f',marginBottom:10,lineHeight:1.7}}>
+            <b>গুরুত্বপূর্ণ:</b> এই হিসাবটি সম্পূর্ণ আলাদা একটি স্বতন্ত্র হিসাব। এখানের সংখ্যাগুলো উপরের মোট হিসাবের (নগদ টাকা, নেট প্রফিট ইত্যাদি) সাথে যোগ হবে না। এখানে শুধু দেখা যাবে প্রতিটি পণ্যের জন্য কত টাকা খরচ হয়েছে, কত পিস বিক্রি হয়েছে, কত টাকা লাভ বা লোকসান হয়েছে, এবং বর্তমানে স্টকে কতটুকু আছে। প্রতিটি পণ্যকে আলাদাভাবে বোঝার জন্য এই টেবিল।
+          </div>
           <p style={{fontSize:13,color:'#64748b',marginTop:-6}}>বিক্রি শুরু না হলে প্রফিট দেখাবে না। এডিট চাপলে ঘর বদলানো যাবে। ঘর ফাঁকা রাখলে হিসাব নিজে থেকে আসবে।</p>
           <div style={{overflowX:'auto'}}>
             <table style={{width:'100%',borderCollapse:'collapse',fontSize:14}}>
