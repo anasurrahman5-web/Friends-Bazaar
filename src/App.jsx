@@ -73,6 +73,7 @@ function currentPageLang() {
 }
 
 const unitsOf = v => (Number(v.units) > 0 ? Number(v.units) : 1);
+const UNIT_BN = { kg: 'কেজি', g: 'গ্রাম', pcs: 'পিস' };
 
 export default function App() {
   const [tab, setTab] = useState(() => {
@@ -302,7 +303,7 @@ export default function App() {
   async function loadAll() {
     if (!isConfigured) return;
     const [p, s] = await Promise.all([
-      supabase.from('products').select('id,name,price,stock,description,benefits,drawbacks,image_url,images,created_at,shared_pool,base_stock,product_variants(id,product_id,label,price,stock,sort,units,image_url,description,benefits,drawbacks,created_at)').order('created_at', { ascending:false }),
+      supabase.from('products').select('id,name,price,stock,description,benefits,drawbacks,image_url,images,created_at,shared_pool,base_stock,stock_unit,product_variants(id,product_id,label,price,stock,sort,units,image_url,description,benefits,drawbacks,created_at)').order('created_at', { ascending:false }),
       supabase.from('site_settings').select('value').eq('id', 1).maybeSingle()
     ]);
     if (p.error) setNotice(p.error.message);
@@ -361,8 +362,14 @@ export default function App() {
   
   // টাকা ও প্রফিটের হিসাবে শুধু পেইড ও বাতিল নয় এমন অর্ডার যোগ হবে। অর্ডার সংখ্যা (Total Orders) সব অর্ডার ধরে হবে।
   const validOrders = useMemo(() => orders.filter(o => o.status !== 'Cancelled' && o.payment_status === 'paid'), [orders]);
-  const revenue = validOrders.reduce((sum, o) => sum + Number(o.total || 0), 0);
-  const totalProfit = validOrders.reduce((sum, o) => sum + Number(o.profit || 0), 0);
+  const orderRatio = o => {
+    const tot = Number(o.total || 0);
+    if (tot <= 0 || o.status === 'Cancelled' || o.payment_status === 'payable') return 0;
+    if (o.payment_status === 'paid') return 1;
+    return Math.max(0, Math.min(1, (tot - Number(o.due_amount || 0)) / tot));
+  };
+  const revenue = orders.reduce((sum, o) => sum + Number(o.total || 0) * orderRatio(o), 0);
+  const totalProfit = orders.reduce((sum, o) => sum + Number(o.profit || 0) * orderRatio(o), 0);
 
   const analytics = useMemo(() => {
     const now = new Date();
@@ -687,7 +694,8 @@ function openProduct(p) {
         image_url: allImages[0] || null,
         images: allImages,
         shared_pool: shared,
-        base_stock: shared ? pool : null
+        base_stock: shared ? pool : null,
+        stock_unit: source.stock_unit || 'kg'
       };
       let pid = editing?.id;
       if (editing) {
@@ -1319,7 +1327,7 @@ function openProduct(p) {
                       <td style={{padding:10}}>
                         {isEd && (!hasVars || p.shared_pool) ? inp('stock', p.stock, 80) : p.stock}
                         {hasVars && !p.shared_pool && <div style={{fontSize:11,color:'#64748b'}}>ভ্যারিয়েন্ট থেকে</div>}
-                        {p.shared_pool && <div style={{fontSize:11,color:'#64748b'}}>স্টক পুল</div>}
+                        {p.shared_pool && <div style={{fontSize:11,color:'#64748b'}}>স্টক পুল ({UNIT_BN[p.stock_unit || 'kg']})</div>}
                       </td>
                       <td style={{padding:10}}>
                         {isEd ? (
@@ -2136,7 +2144,14 @@ function openProduct(p) {
                           একই স্টক পুল (যেমন 250g, 500g, 1kg একই মাল থেকে ভাগ হয়)
                         </label>
                         {(editing||newProduct).shared_pool && (
-                          <input style={{...inputStyle,marginBottom:10}} type="number" min="0" placeholder="মোট স্টক (কেজিতে, যেমন 25)" step="any" value={(editing||newProduct).base_stock ?? ''} onChange={e=>setProductField('base_stock', e.target.value)}/>
+                          <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:10}}>
+                            <select style={{...inputStyle,flex:'0 0 130px'}} value={(editing||newProduct).stock_unit || 'kg'} onChange={e=>setProductField('stock_unit', e.target.value)}>
+                              <option value="kg">কেজি</option>
+                              <option value="g">গ্রাম</option>
+                              <option value="pcs">পিস</option>
+                            </select>
+                            <input style={{...inputStyle,flex:'1 1 220px'}} type="number" min="0" placeholder={`মোট স্টক (${UNIT_BN[(editing||newProduct).stock_unit || 'kg']}-এ, যেমন 740)`} step="any" value={(editing||newProduct).base_stock ?? ''} onChange={e=>setProductField('base_stock', e.target.value)}/>
+                          </div>
                         )}
                         {currentVariants().map((v, idx) => (
                           <div key={v.id || ('new' + idx)} style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:8,alignItems:'center',padding:8,borderRadius:10,background:idx===0?'#ecfdf5':'transparent',border:idx===0?'1px solid #34d399':'1px solid transparent'}}>
@@ -2148,7 +2163,7 @@ function openProduct(p) {
                             <input style={{...inputStyle,flex:'2 1 140px'}} placeholder="নাম (যেমন 20 গ্রাম)" value={v.label} onChange={e=>updateVariant(idx,'label',e.target.value)}/>
                             <input style={{...inputStyle,flex:'1 1 100px'}} type="number" placeholder="বিক্রয়মূল্য" value={v.price} onChange={e=>updateVariant(idx,'price',e.target.value)}/>
                             <input style={{...inputStyle,flex:'1 1 100px'}} type="number" placeholder="ক্রয়মূল্য" value={v.cost ?? ''} onChange={e=>updateVariant(idx,'cost',e.target.value)}/>
-                            <input style={{...inputStyle,flex:'1 1 110px'}} type="number" min="0.001" step="any" placeholder="এক প্যাকে কত (কেজি): 0.5kg=0.5, 1kg=1" value={v.units ?? 1} onChange={e=>updateVariant(idx,'units',e.target.value)}/>
+                            <input style={{...inputStyle,flex:'1 1 110px'}} type="number" min="0.001" step="any" placeholder={`এক প্যাকে কত (${UNIT_BN[(editing||newProduct).stock_unit || 'kg']}): যেমন 500 গ্রাম = 500, 1 কেজি = 1`} value={v.units ?? 1} onChange={e=>updateVariant(idx,'units',e.target.value)}/>
                             <input style={{...inputStyle,flex:'1 1 100px'}} type="number" placeholder="স্টক" disabled={!!(editing||newProduct).shared_pool}
                               value={(editing||newProduct).shared_pool ? Math.floor(Number((editing||newProduct).base_stock || 0) / unitsOf(v)) : v.stock}
                               onChange={e=>updateVariant(idx,'stock',e.target.value)}/>
