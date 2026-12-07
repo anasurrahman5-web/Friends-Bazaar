@@ -1217,6 +1217,12 @@ function openProduct(p) {
     // অবিক্রিত মালের মূল্য (স্টক × ক্রয়মূল্য)
     const stockValue = products.reduce((s, p) => {
       const vars = p.product_variants || [];
+      if (p.shared_pool && vars.length) {
+        // একই স্টক পুল: মোট পুল × প্রতি একক (কেজি/গ্রাম/পিস) গড় ক্রয়মূল্য। সাইজের স্টক যোগ করা হয় না, না হলে একই মাল দুবার গোনা হয়।
+        const perUnit = vars.map(v => Number(v.cost || 0) / unitsOf(v)).filter(x => x > 0);
+        const avg = perUnit.length ? perUnit.reduce((a, b) => a + b, 0) / perUnit.length : 0;
+        return s + Number(p.base_stock || 0) * avg;
+      }
       if (vars.length) return s + vars.reduce((a, v) => a + Number(v.stock || 0) * Number(v.cost || 0), 0);
       return s + Number(p.stock || 0) * Number(p.cost || 0);
     }, 0);
