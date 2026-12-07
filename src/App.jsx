@@ -74,6 +74,16 @@ function currentPageLang() {
 
 const unitsOf = v => (Number(v.units) > 0 ? Number(v.units) : 1);
 const UNIT_BN = { kg: 'কেজি', g: 'গ্রাম', pcs: 'পিস' };
+const PRESET_SIZES = [
+  { label: '50 গ্রাম', g: 50 },
+  { label: '100 গ্রাম', g: 100 },
+  { label: '200 গ্রাম', g: 200 },
+  { label: '250 গ্রাম', g: 250 },
+  { label: '500 গ্রাম (আধা কেজি)', g: 500 },
+  { label: '1 কেজি', g: 1000 }
+];
+// সাইজের গ্রাম থেকে পুলের ইউনিটে প্যাকের মান: কেজি পুলে 50g = 0.05, গ্রাম পুলে 50, পিস পুলে 1
+const presetUnits = (g, unit) => (unit === 'kg' ? g / 1000 : unit === 'g' ? g : 1);
 
 export default function App() {
   const [tab, setTab] = useState(() => {
@@ -122,7 +132,7 @@ export default function App() {
   const [showPw, setShowPw] = useState(false);
   const [showForgot, setShowForgot] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
-  const [entryForm, setEntryForm] = useState({ type: 'purchase', product_id: '', partner: 'owner', amount: '', qty: '', note: '', entry_date: new Date().toISOString().slice(0, 10) });
+  const [entryForm, setEntryForm] = useState({ type: 'purchase', product_id: '', partner: 'owner', amount: '', qty: '', qty_unit: 'kg', note: '', entry_date: new Date().toISOString().slice(0, 10) });
   const [dragIdx, setDragIdx] = useState(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [isZoomed, setIsZoomed] = useState(false);
@@ -604,6 +614,22 @@ function openProduct(p) {
   }
   function updateVariant(idx, field, value) {
     setVariants(currentVariants().map((v, i) => i === idx ? { ...v, [field]: value } : v));
+  }
+  function setVariantPreset(idx, label) {
+    const base = editing || newProduct;
+    const pr = PRESET_SIZES.find(x => x.label === label);
+    if (!pr) return;
+    const u = base.stock_unit || 'kg';
+    setVariants(currentVariants().map((v, i) => i === idx ? { ...v, label: pr.label, units: presetUnits(pr.g, u) } : v));
+  }
+  function changeStockUnit(u) {
+    const base = editing || newProduct;
+    const vars = (base.variants || []).map(v => {
+      const pr = PRESET_SIZES.find(x => x.label === v.label);
+      return pr ? { ...v, units: presetUnits(pr.g, u) } : v;
+    });
+    const next = { ...base, stock_unit: u, variants: vars };
+    if (editing) setEditing(next); else setNewProduct(next);
   }
   function addVariant() { setVariants([...currentVariants(), { label: '', price: '', cost: '', stock: '' }]); }
   function removeVariant(idx) { setVariants(currentVariants().filter((_, i) => i !== idx)); }
@@ -1088,7 +1114,7 @@ function openProduct(p) {
   function startEntryEdit(en) {
     setEntryEdit({
       id: en.id, entry_type: en.entry_type, product_id: en.product_id ? String(en.product_id) : '',
-      partner: en.partner || 'owner', amount: String(en.amount ?? ''), qty: en.qty ? String(en.qty) : '',
+      partner: en.partner || 'owner', amount: String(en.amount ?? ''), qty: en.qty ? String(en.qty) : '', qty_unit: en.qty_unit || 'kg',
       note: en.note || '', entry_date: en.entry_date
     });
   }
@@ -1103,6 +1129,7 @@ function openProduct(p) {
       partner: f.entry_type === 'investment' ? f.partner : null,
       amount,
       qty: f.entry_type === 'purchase' && f.qty ? Number(f.qty) : null,
+      qty_unit: f.qty_unit || 'kg',
       note: f.note.trim(),
       entry_date: f.entry_date
     };
@@ -1127,6 +1154,7 @@ function openProduct(p) {
       partner: f.type === 'investment' ? f.partner : null,
       amount,
       qty: f.type === 'purchase' && f.qty ? Number(f.qty) : null,
+      qty_unit: f.qty_unit || 'kg',
       note: f.note.trim(),
       entry_date: f.entry_date
     };
@@ -1418,7 +1446,14 @@ function openProduct(p) {
             )}
             <input style={inputStyle} required type="number" min="0" step="0.01" placeholder="টাকার পরিমাণ" value={entryForm.amount} onChange={e=>setEntryForm({...entryForm, amount:e.target.value})}/>
             {entryForm.type === 'purchase' && (
-              <input style={inputStyle} type="number" min="0" step="0.01" placeholder="কত পিস/কেজি (ঐচ্ছিক)" value={entryForm.qty} onChange={e=>setEntryForm({...entryForm, qty:e.target.value})}/>
+              <div style={{display:'flex',gap:6}}>
+                  <input style={{...inputStyle,flex:'1 1 0'}} type="number" min="0" step="any" placeholder="পরিমাণ (ঐচ্ছিক)" value={entryForm.qty} onChange={e=>setEntryForm({...entryForm, qty:e.target.value})}/>
+                  <select style={{...inputStyle,flex:'0 0 110px'}} value={entryForm.qty_unit} onChange={e=>setEntryForm({...entryForm, qty_unit:e.target.value})}>
+                    <option value="kg">কেজি</option>
+                    <option value="g">গ্রাম</option>
+                    <option value="pcs">পিস</option>
+                  </select>
+                </div>
             )}
             <input style={inputStyle} placeholder="কী বাবদ (নোট)" value={entryForm.note} onChange={e=>setEntryForm({...entryForm, note:e.target.value})}/>
             <input style={inputStyle} type="date" value={entryForm.entry_date} onChange={e=>setEntryForm({...entryForm, entry_date:e.target.value})}/>
@@ -1466,7 +1501,14 @@ function openProduct(p) {
                         <td style={{padding:8}}>
                           <input style={{...inputStyle,padding:6,marginBottom:6}} placeholder="কী বাবদ" value={f.note} onChange={e=>setEntryEdit({...f, note:e.target.value})}/>
                           {f.entry_type === 'purchase' && (
-                            <input style={{...inputStyle,padding:6}} type="number" placeholder="কত পিস/কেজি" value={f.qty} onChange={e=>setEntryEdit({...f, qty:e.target.value})}/>
+                            <div style={{display:'flex',gap:4}}>
+                              <input style={{...inputStyle,padding:6,flex:'1 1 0'}} type="number" step="any" placeholder="পরিমাণ" value={f.qty} onChange={e=>setEntryEdit({...f, qty:e.target.value})}/>
+                              <select style={{...inputStyle,padding:6,flex:'0 0 90px'}} value={f.qty_unit || 'kg'} onChange={e=>setEntryEdit({...f, qty_unit:e.target.value})}>
+                                <option value="kg">কেজি</option>
+                                <option value="g">গ্রাম</option>
+                                <option value="pcs">পিস</option>
+                              </select>
+                            </div>
                           )}
                         </td>
                         <td style={{padding:8}}><input style={{...inputStyle,padding:6,width:110}} type="number" min="0" step="0.01" value={f.amount} onChange={e=>setEntryEdit({...f, amount:e.target.value})}/></td>
@@ -1488,7 +1530,7 @@ function openProduct(p) {
                     <tr key={en.id} style={{borderBottom:'1px solid #e2e8f0',background:ty.bg}}>
                       <td style={{padding:10}}>{en.entry_date}</td>
                       <td style={{padding:10,color:ty.c,fontWeight:700}}>{label}{who ? ' (' + who + ')' : ''}</td>
-                      <td style={{padding:10}}>{[what, en.qty ? en.qty + ' টি' : '', en.note].filter(Boolean).join(' — ')}</td>
+                      <td style={{padding:10}}>{[what, en.qty ? en.qty + ' ' + ({kg:'কেজি', g:'গ্রাম', pcs:'পিস'}[en.qty_unit || 'kg'] || 'কেজি') : '', en.note].filter(Boolean).join(' — ')}</td>
                       <td style={{padding:10,fontWeight:700}}>{money(en.amount)}</td>
                       <td style={{padding:10}}>
                         <div style={{display:'flex',gap:6}}>
@@ -2154,7 +2196,7 @@ function openProduct(p) {
                         </label>
                         {(editing||newProduct).shared_pool && (
                           <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:10}}>
-                            <select style={{...inputStyle,flex:'0 0 130px'}} value={(editing||newProduct).stock_unit || 'kg'} onChange={e=>setProductField('stock_unit', e.target.value)}>
+                            <select style={{...inputStyle,flex:'0 0 130px'}} value={(editing||newProduct).stock_unit || 'kg'} onChange={e=>changeStockUnit(e.target.value)}>
                               <option value="kg">কেজি</option>
                               <option value="g">গ্রাম</option>
                               <option value="pcs">পিস</option>
@@ -2169,7 +2211,22 @@ function openProduct(p) {
                               <button type="button" disabled={idx===currentVariants().length-1} onClick={()=>moveVariant(idx,idx+1)} style={{...btn('#64748b'),padding:'2px 8px'}}>▼</button>
                             </div>
                             <span style={{fontSize:12,color:'#64748b',minWidth:44}}>{idx===0 ? 'প্রথম' : (idx+1)+' নং'}</span>
-                            <input style={{...inputStyle,flex:'2 1 140px'}} placeholder="নাম (যেমন 20 গ্রাম)" value={v.label} onChange={e=>updateVariant(idx,'label',e.target.value)}/>
+                            {(editing||newProduct).shared_pool && (() => {
+                              const packs = Math.floor(Number((editing||newProduct).base_stock || 0) / unitsOf(v));
+                              const pool = Number((editing||newProduct).base_stock || 0);
+                              return (
+                                <div style={{flex:'1 1 100%',fontSize:12,color: packs === 0 && pool > 0 ? '#dc2626' : '#059669'}}>
+                                  এই সাইজে স্টক: {packs} প্যাক{packs === 0 && pool > 0 ? ' — সতর্কতা: "এক প্যাকে কত" ঘরের মান পুলের ইউনিটে লিখুন (যেমন কেজি পুলে 50 গ্রাম = 0.05, গ্রাম পুলে 50)' : ''}
+                                </div>
+                              );
+                            })()}
+                            <select style={{...inputStyle,flex:'2 1 160px'}} value={PRESET_SIZES.some(x => x.label === v.label) ? v.label : '__custom'} onChange={e=>{ if (e.target.value === '__custom') updateVariant(idx,'label',''); else setVariantPreset(idx, e.target.value); }}>
+                              <option value="__custom">— নিজে লিখুন —</option>
+                              {PRESET_SIZES.map(x => <option key={x.label} value={x.label}>{x.label}</option>)}
+                            </select>
+                            {!PRESET_SIZES.some(x => x.label === v.label) && (
+                              <input style={{...inputStyle,flex:'2 1 140px'}} placeholder="নাম (যেমন 20 গ্রাম)" value={v.label} onChange={e=>updateVariant(idx,'label',e.target.value)}/>
+                            )}
                             <input style={{...inputStyle,flex:'1 1 100px'}} type="number" placeholder="বিক্রয়মূল্য" value={v.price} onChange={e=>updateVariant(idx,'price',e.target.value)}/>
                             <input style={{...inputStyle,flex:'1 1 100px'}} type="number" placeholder="ক্রয়মূল্য" value={v.cost ?? ''} onChange={e=>updateVariant(idx,'cost',e.target.value)}/>
                             <input style={{...inputStyle,flex:'1 1 110px'}} type="number" min="0.001" step="any" placeholder={`এক প্যাকে কত (${UNIT_BN[(editing||newProduct).stock_unit || 'kg']}): যেমন 500 গ্রাম = 500, 1 কেজি = 1`} value={v.units ?? 1} onChange={e=>updateVariant(idx,'units',e.target.value)}/>
