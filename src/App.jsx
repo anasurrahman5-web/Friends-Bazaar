@@ -1328,7 +1328,7 @@ function openProduct(p) {
                       <td style={{padding:10,color:'#0284c7',fontWeight:700}}>{isEd ? inp('profit', auto.profit) : (started ? money(profit) : <span style={{color:'#94a3b8',fontWeight:500}}>বিক্রি শুরু হয়নি</span>)}</td>
                       <td style={{padding:10,color:loss>0?'#dc2626':'#64748b',fontWeight:700}}>{started ? money(loss) : '—'}</td>
                       <td style={{padding:10}}>
-                        {isEd && (!hasVars || p.shared_pool) ? inp('stock', p.stock, 80) : p.stock}
+                        {isEd && (!hasVars || p.shared_pool) ? inp('stock', p.stock, 80) : (p.shared_pool ? `${p.stock} ${UNIT_BN[p.stock_unit || 'kg']}` : p.stock)}
                         {hasVars && !p.shared_pool && <div style={{fontSize:11,color:'#64748b'}}>ভ্যারিয়েন্ট থেকে</div>}
                         {p.shared_pool && <div style={{fontSize:11,color:'#64748b'}}>স্টক পুল ({UNIT_BN[p.stock_unit || 'kg']})</div>}
                       </td>
@@ -1555,7 +1555,7 @@ function openProduct(p) {
                     <div onClick={()=>openProduct(p)} style={{cursor:'pointer',height:220,background:'#f1f5f9',position:'relative'}}>
                       <img src={p.product_variants?.[0]?.image_url || p.image_url || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=500&q=80'} alt={p.name} style={{width:'100%',height:'100%',objectFit:'cover'}}/>
                       <span style={{position:'absolute',top:12,right:12,background:p.stock>0?'#059669':'#dc2626',color:'#fff',padding:'4px 10px',borderRadius:20,fontSize:12,fontWeight:700}}>
-                        {p.stock>0 ? `স্টক: ${p.stock}` : 'স্টক আউট'}
+                        {p.stock>0 ? `স্টক: ${p.stock}${p.shared_pool ? ' ' + UNIT_BN[p.stock_unit || 'kg'] : ''}` : 'স্টক আউট'}
                       </span>
                     </div>
                     <div style={{padding:20,flex:1,display:'flex',flexDirection:'column',justifyContent:'space-between'}}>
@@ -1579,7 +1579,7 @@ function openProduct(p) {
                     <h2 style={{fontSize:24,marginBottom:5}}>{selectedProduct.name}{selVarObj ? ' (' + selVarObj.label + ')' : ''}</h2>
                     <strong style={{color:'#059669',fontSize:26}}>{money(modalPrice)}</strong>
                     <p style={{fontSize:14,color:modalStock>0?'#059669':'#dc2626',fontWeight:600,marginTop:5}}>
-                      {modalStock>0 ? `উপলব্ধ স্টক: ${modalStock} টি` : 'পণ্যটি স্টকে নেই'}
+                      {modalStock>0 ? `উপলব্ধ স্টক: ${modalStock} ${selVarObj ? (selectedProduct?.shared_pool ? 'প্যাক' : 'টি') : (selectedProduct?.shared_pool ? UNIT_BN[selectedProduct.stock_unit || 'kg'] : 'টি')}` : 'পণ্যটি স্টকে নেই'}
                     </p>
 
                     {selectedProduct.product_variants?.length > 0 && (
@@ -1609,7 +1609,7 @@ function openProduct(p) {
                             <div style={{fontWeight:700,fontSize:17}}>{selectedProduct.name} — {selVarObj.label}</div>
                             <div style={{color:'#059669',fontWeight:700,fontSize:20,marginTop:4}}>{money(selVarObj.price)}</div>
                             <div style={{fontSize:13,color:Number(selVarObj.stock)>0?'#059669':'#dc2626',marginTop:2}}>
-                              {Number(selVarObj.stock)>0 ? `এই সাইজে স্টক: ${selVarObj.stock} টি` : 'এই সাইজের স্টক শেষ'}
+                              {Number(selVarObj.stock)>0 ? `এই সাইজে স্টক: ${selVarObj.stock} ${selectedProduct?.shared_pool ? 'প্যাক' : 'টি'}` : 'এই সাইজের স্টক শেষ'}
                             </div>
                           </div>
                         )}
@@ -2231,7 +2231,7 @@ function openProduct(p) {
                           <div>
                             <img src={p.image_url} alt="" style={{width:'100%',height:120,objectFit:'cover',borderRadius:8,marginBottom:10}}/>
                             <h4 style={{margin:'0 0 5px 0'}}>{p.name}</h4>
-                            <p style={{margin:0,color:'#059669',fontWeight:700}}>{money(p.price)} (স্টক: {p.stock})</p>
+                            <p style={{margin:0,color:'#059669',fontWeight:700}}>{money(p.price)} (স্টক: {p.stock}{p.shared_pool ? ' ' + UNIT_BN[p.stock_unit || 'kg'] : ''})</p>
                           </div>
                           <div style={{display:'flex',gap:8,marginTop:15}}>
                             <button onClick={()=>startEdit(p)} style={{...btn('#0284c7'),flex:1,padding:8}}>এডিট</button>
