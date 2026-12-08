@@ -1785,7 +1785,7 @@ function openProduct(p) {
         <nav style={{background:'#0f172a',color:'#fff',padding:'15px 30px',display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:10,boxShadow:'0 2px 10px rgba(0,0,0,0.1)'}}>
           <div onClick={()=>goTab('shop')} style={{cursor:'pointer',fontSize:24,fontWeight:900,color:'#38bdf8',display:'flex',alignItems:'center',gap:10}}>
             {settings.logo && <img src={settings.logo} alt="Logo" style={{height:35,width:35,borderRadius:'50%',objectFit:'cover'}}/>}
-          <select value={lang} onChange={e=>setLang(e.target.value)} aria-label="Language" style={{position:'fixed',bottom:12,right:12,zIndex:9999,padding:'8px 10px',borderRadius:10,border:'1px solid #cbd5e1',background:'#fff',fontWeight:600,boxShadow:'0 2px 8px rgba(0,0,0,0.15)'}}>
+          <select value={lang} onChange={e=>setLang(e.target.value)} aria-label="Language" style={{padding:'7px 10px',borderRadius:10,border:'1px solid #334155',background:'#0f172a',color:'#fff',fontWeight:600,cursor:'pointer'}}>
             {LANGS.map(x => <option key={x.code} value={x.code}>{x.label}</option>)}
           </select>
             Friends Bazaar
