@@ -74,6 +74,48 @@ function currentPageLang() {
 
 const unitsOf = v => (Number(v.units) > 0 ? Number(v.units) : 1);
 const UNIT_BN = { kg: 'কেজি', g: 'গ্রাম', pcs: 'পিস' };
+
+const LANGS = [
+  { code: 'bn', label: 'বাংলা', locale: 'bn-BD', dir: 'ltr' },
+  { code: 'en', label: 'English', locale: 'en-GB', dir: 'ltr' },
+  { code: 'ar', label: 'العربية', locale: 'ar', dir: 'rtl' },
+  { code: 'ur', label: 'اردو', locale: 'ur-PK', dir: 'rtl' },
+  { code: 'fr', label: 'Français', locale: 'fr-FR', dir: 'ltr' },
+];
+const I18N = {
+  dashTitle: { bn: 'বিজনেস অ্যানালিটিক্স ও অ্যাডমিন প্যানেল', en: 'Business Analytics & Admin Panel', ar: 'تحليلات الأعمال ولوحة الإدارة', ur: 'کاروباری تجزیات اور ایڈمن پینل', fr: "Analyses d'entreprise et panneau admin" },
+  pdfDownload: { bn: 'ওভারভিউ PDF ডাউনলোড:', en: 'Download overview PDF:', ar: 'تحميل تقرير PDF:', ur: 'PDF رپورٹ ڈاؤنلوڈ کریں:', fr: 'Télécharger le PDF :' },
+  daily: { bn: 'প্রতিদিন', en: 'Daily', ar: 'يومي', ur: 'روزانہ', fr: 'Quotidien' },
+  weekly: { bn: 'সাপ্তাহিক', en: 'Weekly', ar: 'أسبوعي', ur: 'ہفتہ وار', fr: 'Hebdomadaire' },
+  monthly: { bn: 'মাসিক', en: 'Monthly', ar: 'شهري', ur: 'ماہانہ', fr: 'Mensuel' },
+  monthlyProfit: { bn: 'মাসিক প্রফিট', en: 'Monthly Profit', ar: 'الربح الشهري', ur: 'ماہانہ منافع', fr: 'Bénéfice mensuel' },
+  monthlySales: { bn: 'মাসিক সেল', en: 'Monthly Sales', ar: 'المبيعات الشهرية', ur: 'ماہانہ فروخت', fr: 'Ventes mensuelles' },
+  clickHere: { bn: 'ক্লিক করুন', en: 'Click here', ar: 'انقر هنا', ur: 'یہاں کلک کریں', fr: 'Cliquez ici' },
+  month: { bn: 'মাস', en: 'Month', ar: 'الشهر', ur: 'مہینہ', fr: 'Mois' },
+  sales: { bn: 'বিক্রয় (আদায়কৃত)', en: 'Sales (collected)', ar: 'المبيعات (المحصّلة)', ur: 'فروخت (وصول شدہ)', fr: 'Ventes (encaissées)' },
+  cost: { bn: 'ক্রয়মূল্য (বিক্রিত মাল)', en: 'Cost of goods sold', ar: 'تكلفة البضاعة المباعة', ur: 'فروخت شدہ مال کی لاگت', fr: 'Coût des marchandises vendues' },
+  gross: { bn: 'গ্রস প্রফিট', en: 'Gross profit', ar: 'الربح الإجمالي', ur: 'مجموعی منافع', fr: 'Bénéfice brut' },
+  expense: { bn: 'দৈনন্দিন খরচ', en: 'Daily expenses', ar: 'المصروفات اليومية', ur: 'روزمرہ اخراجات', fr: 'Dépenses quotidiennes' },
+  net: { bn: 'নেট প্রফিট', en: 'Net profit', ar: 'صافي الربح', ur: 'خالص منافع', fr: 'Bénéfice net' },
+  purchase: { bn: 'কেনা (কাঁচামাল)', en: 'Raw material purchases', ar: 'مشتريات المواد الخام', ur: 'خام مال کی خریداری', fr: 'Achats de matières premières' },
+  asset: { bn: 'সম্পদ কেনা', en: 'Asset purchases', ar: 'مشتريات الأصول', ur: 'اثاثوں کی خریداری', fr: "Achats d'actifs" },
+  invest: { bn: 'বিনিয়োগ', en: 'Investments', ar: 'الاستثمارات', ur: 'سرمایہ کاری', fr: 'Investissements' },
+  monthSummary: { bn: 'প্রতি মাসের হিসাব', en: 'Month-wise summary', ar: 'ملخص شهري', ur: 'ماہ وار خلاصہ', fr: 'Récapitulatif mensuel' },
+  stockTitle: { bn: 'বর্তমান স্টক ও বিক্রয় মূল্য', en: 'Current stock & selling value', ar: 'المخزون الحالي وقيمة البيع', ur: 'موجودہ اسٹاک اور فروخت کی قیمت', fr: 'Stock actuel et valeur de vente' },
+  product: { bn: 'পণ্য', en: 'Product', ar: 'المنتج', ur: 'پروڈکٹ', fr: 'Produit' },
+  curStock: { bn: 'বর্তমান স্টক', en: 'Current stock', ar: 'المخزون الحالي', ur: 'موجودہ اسٹاک', fr: 'Stock actuel' },
+  value: { bn: 'বিক্রয় মূল্যে মূল্য', en: 'Value at selling price', ar: 'القيمة بسعر البيع', ur: 'فروخت کی قیمت پر ویلیو', fr: 'Valeur au prix de vente' },
+  none: { bn: 'কোনো তথ্য নেই', en: 'No data', ar: 'لا توجد بيانات', ur: 'کوئی ڈیٹا نہیں', fr: 'Aucune donnée' },
+  period: { bn: 'সময়কাল', en: 'Period', ar: 'الفترة', ur: 'مدت', fr: 'Période' },
+  generated: { bn: 'তৈরির সময়', en: 'Generated', ar: 'تاريخ الإنشاء', ur: 'تیار کیا گیا', fr: 'Généré le' },
+  phone: { bn: 'ফোন', en: 'Phone', ar: 'الهاتف', ur: 'فون', fr: 'Téléphone' },
+  print: { bn: 'প্রিন্ট / PDF', en: 'Print / Save as PDF', ar: 'طباعة / حفظ PDF', ur: 'پرنٹ / PDF', fr: 'Imprimer / PDF' },
+  todayTitle: { bn: 'প্রতিদিনের হিসাব', en: 'Daily Report', ar: 'التقرير اليومي', ur: 'روزانہ رپورٹ', fr: 'Rapport quotidien' },
+  weekTitle: { bn: 'গত ৭ দিনের হিসাব', en: 'Last 7 Days', ar: 'آخر 7 أيام', ur: 'گزشتہ 7 دن', fr: '7 derniers jours' },
+  popup: { bn: 'পপ-আপ ব্লক হয়েছে। ব্রাউজারে অনুমতি দিন।', en: 'Popup blocked. Please allow popups.', ar: 'تم حظر النافذة المنبثقة. يرجى السماح بها.', ur: 'پاپ اپ بلاک ہو گیا۔ براہ کرم اجازت دیں۔', fr: 'Fenêtre bloquée. Veuillez autoriser les pop-ups.' },
+};
+const tr = (lang, key) => (I18N[key] && (I18N[key][lang] || I18N[key].en)) || key;
+
 const PRESET_SIZES = [
   { label: '50 গ্রাম', g: 50 },
   { label: '100 গ্রাম', g: 100 },
@@ -383,6 +425,17 @@ export default function App() {
 
 
   const fmtTk = n => '৳ ' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const [lang, setLang] = useState(() => {
+    try { return localStorage.getItem('fb_lang') || 'bn'; } catch (e) { return 'bn'; }
+  });
+  useEffect(() => {
+    const L = LANGS.find(x => x.code === lang) || LANGS[0];
+    document.documentElement.lang = L.code;
+    document.documentElement.dir = L.dir;
+    try { localStorage.setItem('fb_lang', lang); } catch (e) {}
+  }, [lang]);
+  const T = k => tr(lang, k);
+  const locale = (LANGS.find(x => x.code === lang) || LANGS[0]).locale;
   const [openMonthly, setOpenMonthly] = useState(false);
   const [openSales, setOpenSales] = useState(false);
 
@@ -416,25 +469,16 @@ export default function App() {
   };
   const stockSellNow = products.reduce((s, p) => s + sellValueOf(p), 0);
 
-  // পেজের ভাষা (বাংলা/ইংরেজি) সবসময় ওয়েবসাইটের সাথে মেলানো: অনুবাদ হলে নিজে থেকে আপডেট হবে
-  const [pageLang, setPageLang] = useState(() => currentPageLang());
-  useEffect(() => {
-    const check = () => setPageLang(currentPageLang());
-    check();
-    const mo = new MutationObserver(check);
-    mo.observe(document.body, { childList: true, subtree: true, characterData: true });
-    return () => mo.disconnect();
-  }, []);
-  const isEn = pageLang === 'en';
+  const isEn = lang === 'en';
   function monthKeyOf(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
   function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function monthLabel(key, en, withYear = true) {
     const [y, m] = key.split('-').map(Number);
-    return new Date(y, m - 1, 1).toLocaleDateString(en ? 'en-GB' : 'bn-BD', withYear ? { month: 'long', year: 'numeric' } : { month: 'long' });
+    return new Date(y, m - 1, 1).toLocaleDateString(locale, withYear ? { month: 'long', year: 'numeric' } : { month: 'long' });
   }
 
   function buildOverviewHTML(spec) {
-    const en = currentPageLang() === 'en';
+    const en = lang === 'en';
     const now = new Date();
     let start, end, title;
     if (spec.type === 'month') {
@@ -444,10 +488,10 @@ export default function App() {
     } else if (spec.type === 'daily') {
       start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       end = new Date(start.getTime() + 86400000);
-      title = en ? 'Daily Report' : 'প্রতিদিনের হিসাব';
+      title = T('todayTitle');
     } else if (spec.type === 'weekly') {
       start = new Date(now.getTime() - 7 * 86400000); end = new Date(now.getTime() + 1000);
-      title = en ? 'Last 7 Days' : 'গত ৭ দিনের হিসাব';
+      title = T('weekTitle');
     } else {
       start = new Date(now.getFullYear(), now.getMonth(), 1); end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
       title = monthLabel(monthKeyOf(now), en);
@@ -459,16 +503,11 @@ export default function App() {
     const inEnt = e => e.entry_date && e.entry_date >= sKey && e.entry_date < eKey;
     const sumP = type => entries.filter(e => e.entry_type === type && inEnt(e)).reduce((s, e) => s + Number(e.amount || 0), 0);
     const daily = sumP('expense');
-    const L = en ? {
-      period: 'Period', generated: 'Generated', sales: 'Sales (collected)', cost: 'Cost of goods sold', gross: 'Gross profit',
-      expense: 'Daily expenses', net: 'Net profit', purchase: 'Raw material purchases', asset: 'Asset purchases', invest: 'Investments',
-      month: 'Month', monthly: 'Month-wise summary', stock: 'Current stock & selling value', product: 'Product',
-      cur: 'Current stock', value: 'Value at selling price', none: 'No data', phone: 'Phone', print: 'Print / Save as PDF'
-    } : {
-      period: 'সময়কাল', generated: 'তৈরির সময়', sales: 'বিক্রয় (আদায়কৃত)', cost: 'ক্রয়মূল্য (বিক্রিত মাল)', gross: 'গ্রস প্রফিট',
-      expense: 'দৈনন্দিন খরচ', net: 'নেট প্রফিট', purchase: 'কেনা (কাঁচামাল)', asset: 'সম্পদ কেনা', invest: 'বিনিয়োগ',
-      month: 'মাস', monthly: 'প্রতি মাসের হিসাব', stock: 'বর্তমান স্টক ও বিক্রয় মূল্য', product: 'পণ্য',
-      cur: 'বর্তমান স্টক', value: 'বিক্রয় মূল্যে মূল্য', none: 'কোনো তথ্য নেই', phone: 'ফোন', print: 'প্রিন্ট / PDF'
+    const L = {
+      period: T('period'), generated: T('generated'), sales: T('sales'), cost: T('cost'), gross: T('gross'),
+      expense: T('expense'), net: T('net'), purchase: T('purchase'), asset: T('asset'), invest: T('invest'),
+      month: T('month'), monthly: T('monthSummary'), stock: T('stockTitle'), product: T('product'),
+      cur: T('curStock'), value: T('value'), none: T('none'), phone: T('phone'), print: T('print')
     };
     const card = (k, v) => `<div class="c">${k}<b>${fmtTk(v)}</b></div>`;
     const rowsSrc = spec.type === 'month' ? monthlyRows.filter(m => m.key === spec.key) : monthlyRows;
@@ -517,7 +556,7 @@ ${card(L.sales, sales)}${card(L.cost, sales - profit)}${card(L.gross, profit)}${
 
   function openOverviewPdf(spec) {
     const w = window.open('', '_blank');
-    if (!w) return setNotice(isEn ? 'Popup blocked. Please allow popups.' : 'পপ-আপ ব্লক হয়েছে। ব্রাউজারে অনুমতি দিন।');
+    if (!w) return setNotice(T('popup'));
     w.document.write(buildOverviewHTML(spec));
     w.document.close();
     w.focus();
@@ -528,10 +567,10 @@ ${card(L.sales, sales)}${card(L.cost, sales - profit)}${card(L.gross, profit)}${
     return (
       <table style={{width:'100%',marginTop:10,fontSize:13,borderCollapse:'collapse'}}>
         <thead><tr>
-          <th style={{textAlign:'left',padding:6}}>{isEn ? 'Month' : 'মাস'}</th>
-          <th style={{textAlign:'right',padding:6}}>{isEn ? 'Sales' : 'বিক্রি'}</th>
-          <th style={{textAlign:'right',padding:6}}>{isEn ? 'Cost' : 'ক্রয়মূল্য'}</th>
-          <th style={{textAlign:'right',padding:6}}>{isEn ? 'Profit' : 'প্রফিট'}</th>
+          <th style={{textAlign:'left',padding:6}}>{T('month')}</th>
+          <th style={{textAlign:'right',padding:6}}>{T('sales')}</th>
+          <th style={{textAlign:'right',padding:6}}>{T('cost')}</th>
+          <th style={{textAlign:'right',padding:6}}>{T('gross')}</th>
           <th style={{padding:6}}></th>
         </tr></thead>
         <tbody>{monthlyRows.map(m => (
@@ -1746,6 +1785,9 @@ function openProduct(p) {
         <nav style={{background:'#0f172a',color:'#fff',padding:'15px 30px',display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:10,boxShadow:'0 2px 10px rgba(0,0,0,0.1)'}}>
           <div onClick={()=>goTab('shop')} style={{cursor:'pointer',fontSize:24,fontWeight:900,color:'#38bdf8',display:'flex',alignItems:'center',gap:10}}>
             {settings.logo && <img src={settings.logo} alt="Logo" style={{height:35,width:35,borderRadius:'50%',objectFit:'cover'}}/>}
+          <select value={lang} onChange={e=>setLang(e.target.value)} aria-label="Language" style={{position:'fixed',bottom:12,right:12,zIndex:9999,padding:'8px 10px',borderRadius:10,border:'1px solid #cbd5e1',background:'#fff',fontWeight:600,boxShadow:'0 2px 8px rgba(0,0,0,0.15)'}}>
+            {LANGS.map(x => <option key={x.code} value={x.code}>{x.label}</option>)}
+          </select>
             Friends Bazaar
           </div>
           <div style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}>
@@ -2186,10 +2228,10 @@ function openProduct(p) {
                   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:25}}>
                     <h2>⚙️ বিজনেস অ্যানালিটিক্স ও অ্যাডমিন প্যানেল</h2>
                 <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',margin:'8px 0 14px'}}>
-                  <span style={{fontWeight:600,color:'#334155'}}>ওভারভিউ PDF ডাউনলোড:</span>
-                  <button onClick={()=>openOverviewPdf({ type: 'daily' })} style={btn('#0284c7')}>প্রতিদিন</button>
-                  <button onClick={()=>openOverviewPdf({ type: 'weekly' })} style={btn('#0284c7')}>সাপ্তাহিক</button>
-                  <button onClick={()=>openOverviewPdf({ type: 'monthly' })} style={btn('#0284c7')}>মাসিক</button>
+                  <span style={{fontWeight:600,color:'#334155'}}>{T('pdfDownload')}</span>
+                  <button onClick={()=>openOverviewPdf({ type: 'daily' })} style={btn('#0284c7')}>{T('daily')}</button>
+                  <button onClick={()=>openOverviewPdf({ type: 'weekly' })} style={btn('#0284c7')}>{T('weekly')}</button>
+                  <button onClick={()=>openOverviewPdf({ type: 'monthly' })} style={btn('#0284c7')}>{T('monthly')}</button>
                 </div>
                     <button style={btn('#ef4444')} onClick={logout}>লগআউট</button>
                   </div>
@@ -2222,15 +2264,15 @@ function openProduct(p) {
                     </div>
                     <>
                     <div onClick={()=>setOpenMonthly(!openMonthly)} style={{background:'#fff',padding:20,borderRadius:12,borderLeft:'5px solid #8b5cf6',boxShadow:'0 2px 5px rgba(0,0,0,0.05)',cursor:'pointer',gridColumn: openMonthly ? '1 / -1' : undefined}}>
-                      <p style={{margin:'0 0 5px 0',color:'#64748b',fontWeight:600}}>{isEn ? 'Monthly Profit' : 'মাসিক প্রফিট'} · {(monthlyRows[0] ? monthLabel(monthlyRows[0].key, isEn, false) : '—')}</p>
+                      <p style={{margin:'0 0 5px 0',color:'#64748b',fontWeight:600}}>{T('monthlyProfit')} · {(monthlyRows[0] ? monthLabel(monthlyRows[0].key, isEn, false) : '—')}</p>
                       <h4 style={{margin:0,fontSize:20,color:'#7c3aed'}}>{money(monthlyRows[0] ? monthlyRows[0].profit : 0)}</h4>
-                      <small style={{color:'#7c3aed',fontWeight:600}}>{isEn ? 'Click here' : 'ক্লিক করুন'}</small>
+                      <small style={{color:'#7c3aed',fontWeight:600}}>{T('clickHere')}</small>
                       {openMonthly && renderMonthTable('profit')}
                     </div>
                     <div onClick={()=>setOpenSales(!openSales)} style={{background:'#fff',padding:20,borderRadius:12,borderLeft:'5px solid #059669',boxShadow:'0 2px 5px rgba(0,0,0,0.05)',cursor:'pointer',gridColumn: openSales ? '1 / -1' : undefined}}>
-                      <p style={{margin:'0 0 5px 0',color:'#64748b',fontWeight:600}}>{isEn ? 'Monthly Sales' : 'মাসিক সেল'} · {(monthlyRows[0] ? monthLabel(monthlyRows[0].key, isEn, false) : '—')}</p>
+                      <p style={{margin:'0 0 5px 0',color:'#64748b',fontWeight:600}}>{T('monthlySales')} · {(monthlyRows[0] ? monthLabel(monthlyRows[0].key, isEn, false) : '—')}</p>
                       <h4 style={{margin:0,fontSize:20,color:'#059669'}}>{money(monthlyRows[0] ? monthlyRows[0].sales : 0)}</h4>
-                      <small style={{color:'#059669',fontWeight:600}}>{isEn ? 'Click here' : 'ক্লিক করুন'}</small>
+                      <small style={{color:'#059669',fontWeight:600}}>{T('clickHere')}</small>
                       {openSales && renderMonthTable('sales')}
                     </div>
                     </>
