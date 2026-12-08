@@ -83,6 +83,21 @@ const LANGS = [
   { code: 'fr', label: 'Français', locale: 'fr-FR', dir: 'ltr' },
 ];
 const I18N = {
+  totalOrders: { bn: 'মোট অর্ডার', en: 'Total Orders', ar: 'إجمالي الطلبات', ur: 'کل آرڈرز', fr: 'Total des commandes' },
+  totalRevenue: { bn: 'মোট রেভিনিউ', en: 'Total Revenue', ar: 'إجمالي الإيرادات', ur: 'کل آمدنی', fr: 'Chiffre d’affaires total' },
+  totalProfit: { bn: 'মোট প্রফিট', en: 'Total Profit', ar: 'إجمالي الربح', ur: 'کل منافع', fr: 'Bénéfice total' },
+  orderWord: { bn: 'টি অর্ডার', en: 'Orders', ar: 'طلب', ur: 'آرڈرز', fr: 'commandes' },
+  dailyProfit: { bn: 'আজকের প্রফিট (Daily)', en: 'Today’s Profit (Daily)', ar: 'ربح اليوم (يومي)', ur: 'آج کا منافع (روزانہ)', fr: 'Bénéfice du jour (quotidien)' },
+  weeklyProfit: { bn: 'সাপ্তাহিক প্রফিট (Weekly)', en: 'Weekly Profit', ar: 'الربح الأسبوعي', ur: 'ہفتہ وار منافع', fr: 'Bénéfice hebdomadaire' },
+  yearlyProfit: { bn: 'বার্ষিক প্রফিট (Yearly)', en: 'Yearly Profit', ar: 'الربح السنوي', ur: 'سالانہ منافع', fr: 'Bénéfice annuel' },
+  profitGrowth: { bn: 'প্রফিট গ্রোথ ওভারভিউ', en: 'Profit Growth Overview', ar: 'نظرة عامة على نمو الربح', ur: 'منافع میں اضافے کا جائزہ', fr: 'Aperçu de la croissance du bénéfice' },
+  dailyGrowth: { bn: 'ডেইলি গ্রোথ (Daily Growth)', en: 'Daily Growth', ar: 'النمو اليومي', ur: 'روزانہ اضافہ', fr: 'Croissance quotidienne' },
+  weeklyGrowth: { bn: 'সাপ্তাহিক গ্রোথ (Weekly Growth)', en: 'Weekly Growth', ar: 'النمو الأسبوعي', ur: 'ہفتہ وار اضافہ', fr: 'Croissance hebdomadaire' },
+  monthlyGrowth: { bn: 'মাসিক গ্রোথ (Monthly Growth)', en: 'Monthly Growth', ar: 'النمو الشهري', ur: 'ماہانہ اضافہ', fr: 'Croissance mensuelle' },
+  salesAnalytics: { bn: 'সেলস পরিসংখ্যান (Sales Analytics)', en: 'Sales Analytics', ar: 'تحليلات المبيعات', ur: 'فروخت کے اعداد و شمار', fr: 'Analyse des ventes' },
+  monthSales: { bn: 'চলতি মাসের মোট সেলস (Monthly Sales)', en: 'This month’s total sales (Monthly Sales)', ar: 'إجمالي مبيعات الشهر الحالي', ur: 'اس ماہ کی کل فروخت', fr: 'Ventes totales du mois' },
+  yearSales: { bn: 'চলতি বছরের মোট সেলস (Yearly Sales)', en: 'This year’s total sales (Yearly Sales)', ar: 'إجمالي مبيعات السنة الحالية', ur: 'اس سال کی کل فروخت', fr: 'Ventes totales de l’année' },
+  logout: { bn: 'লগআউট', en: 'Logout', ar: 'تسجيل الخروج', ur: 'لاگ آؤٹ', fr: 'Déconnexion' },
   dashTitle: { bn: 'বিজনেস অ্যানালিটিক্স ও অ্যাডমিন প্যানেল', en: 'Business Analytics & Admin Panel', ar: 'تحليلات الأعمال ولوحة الإدارة', ur: 'کاروباری تجزیات اور ایڈمن پینل', fr: "Analyses d'entreprise et panneau admin" },
   pdfDownload: { bn: 'ওভারভিউ PDF ডাউনলোড:', en: 'Download overview PDF:', ar: 'تحميل تقرير PDF:', ur: 'PDF رپورٹ ڈاؤنلوڈ کریں:', fr: 'Télécharger le PDF :' },
   daily: { bn: 'প্রতিদিন', en: 'Daily', ar: 'يومي', ur: 'روزانہ', fr: 'Quotidien' },
@@ -1785,9 +1800,7 @@ function openProduct(p) {
         <nav style={{background:'#0f172a',color:'#fff',padding:'15px 30px',display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:10,boxShadow:'0 2px 10px rgba(0,0,0,0.1)'}}>
           <div onClick={()=>goTab('shop')} style={{cursor:'pointer',fontSize:24,fontWeight:900,color:'#38bdf8',display:'flex',alignItems:'center',gap:10}}>
             {settings.logo && <img src={settings.logo} alt="Logo" style={{height:35,width:35,borderRadius:'50%',objectFit:'cover'}}/>}
-          <select value={lang} onChange={e=>setLang(e.target.value)} aria-label="Language" style={{padding:'7px 10px',borderRadius:10,border:'1px solid #334155',background:'#0f172a',color:'#fff',fontWeight:600,cursor:'pointer'}}>
-            {LANGS.map(x => <option key={x.code} value={x.code}>{x.label}</option>)}
-          </select>
+
             Friends Bazaar
           </div>
           <div style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}>
@@ -2085,7 +2098,7 @@ function openProduct(p) {
                   <div style={panel}>
                     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:10}}>
                       <h2 style={{margin:0}}>👤 আমার অ্যাকাউন্ট</h2>
-                      <button style={btn('#ef4444')} onClick={logout}>লগআউট</button>
+                      <button style={btn('#ef4444')} onClick={logout}>{T('logout')}</button>
                     </div>
                     <p style={{color:'#64748b'}}>ইমেইল: <b>{session.user.email}</b></p>
                     <form onSubmit={saveProfile} style={{display:'flex',flexDirection:'column',gap:12}}>
@@ -2228,26 +2241,29 @@ function openProduct(p) {
                   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:25}}>
                     <h2>⚙️ বিজনেস অ্যানালিটিক্স ও অ্যাডমিন প্যানেল</h2>
                 <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',margin:'8px 0 14px'}}>
+                  <select value={lang} onChange={e=>setLang(e.target.value)} aria-label="Language" style={{padding:'7px 10px',borderRadius:10,border:'1px solid #cbd5e1',background:'#fff',fontWeight:600}}>
+                    {LANGS.map(x => <option key={x.code} value={x.code}>{x.label}</option>)}
+                  </select>
                   <span style={{fontWeight:600,color:'#334155'}}>{T('pdfDownload')}</span>
                   <button onClick={()=>openOverviewPdf({ type: 'daily' })} style={btn('#0284c7')}>{T('daily')}</button>
                   <button onClick={()=>openOverviewPdf({ type: 'weekly' })} style={btn('#0284c7')}>{T('weekly')}</button>
                   <button onClick={()=>openOverviewPdf({ type: 'monthly' })} style={btn('#0284c7')}>{T('monthly')}</button>
                 </div>
-                    <button style={btn('#ef4444')} onClick={logout}>লগআউট</button>
+                    <button style={btn('#ef4444')} onClick={logout}>{T('logout')}</button>
                   </div>
 
                   {/* মূল পরিসংখ্যান কার্ড */}
                   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(220px, 1fr))',gap:20,marginBottom:20}}>
                     <div style={{background:'#0f172a',color:'#fff',padding:20,borderRadius:12}}>
-                      <p style={{margin:'0 0 5px 0',color:'#94a3b8'}}>Total Orders</p>
-                      <h3 style={{margin:0,fontSize:26}}>{orders.length} Orders</h3>
+                      <p style={{margin:'0 0 5px 0',color:'#94a3b8'}}>{T('totalOrders')}</p>
+                      <h3 style={{margin:0,fontSize:26}}>{orders.length} {T('orderWord')}</h3>
                     </div>
                     <div style={{background:'#059669',color:'#fff',padding:20,borderRadius:12}}>
-                      <p style={{margin:'0 0 5px 0',color:'#d1fae5'}}>Total Revenue</p>
+                      <p style={{margin:'0 0 5px 0',color:'#d1fae5'}}>{T('totalRevenue')}</p>
                       <h3 style={{margin:0,fontSize:26}}>{money(revenue)}</h3>
                     </div>
                     <div style={{background:'#0284c7',color:'#fff',padding:20,borderRadius:12}}>
-                      <p style={{margin:'0 0 5px 0',color:'#bae6fd'}}>Total Profit</p>
+                      <p style={{margin:'0 0 5px 0',color:'#bae6fd'}}>{T('totalProfit')}</p>
                       <h3 style={{margin:0,fontSize:26}}>{money(totalProfit)}</h3>
                     </div>
                   </div>
@@ -2255,11 +2271,11 @@ function openProduct(p) {
                   {/* প্রফিট অ্যানালিটিক্স */}
                   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(220px, 1fr))',gap:20,marginBottom:30}}>
                     <div style={{background:'#fff',padding:20,borderRadius:12,borderLeft:'5px solid #10b981',boxShadow:'0 2px 5px rgba(0,0,0,0.05)'}}>
-                      <p style={{margin:'0 0 5px 0',color:'#64748b',fontWeight:600}}>আজকের প্রফিট (Daily)</p>
+                      <p style={{margin:'0 0 5px 0',color:'#64748b',fontWeight:600}}>{T('dailyProfit')}</p>
                       <h4 style={{margin:0,fontSize:20,color:'#059669'}}>{money(analytics.dailyP)}</h4>
                     </div>
                     <div style={{background:'#fff',padding:20,borderRadius:12,borderLeft:'5px solid #3b82f6',boxShadow:'0 2px 5px rgba(0,0,0,0.05)'}}>
-                      <p style={{margin:'0 0 5px 0',color:'#64748b',fontWeight:600}}>সাপ্তাহিক প্রফিট (Weekly)</p>
+                      <p style={{margin:'0 0 5px 0',color:'#64748b',fontWeight:600}}>{T('weeklyProfit')}</p>
                       <h4 style={{margin:0,fontSize:20,color:'#0284c7'}}>{money(analytics.weeklyP)}</h4>
                     </div>
                     <>
@@ -2277,7 +2293,7 @@ function openProduct(p) {
                     </div>
                     </>
                     <div style={{background:'#fff',padding:20,borderRadius:12,borderLeft:'5px solid #f59e0b',boxShadow:'0 2px 5px rgba(0,0,0,0.05)'}}>
-                      <p style={{margin:'0 0 5px 0',color:'#64748b',fontWeight:600}}>বার্ষিক প্রফিট (Yearly)</p>
+                      <p style={{margin:'0 0 5px 0',color:'#64748b',fontWeight:600}}>{T('yearlyProfit')}</p>
                       <h4 style={{margin:0,fontSize:20,color:'#d97706'}}>{money(analytics.yearlyP)}</h4>
                     </div>
                   </div>
@@ -2289,7 +2305,7 @@ function openProduct(p) {
                       <div style={{display:'flex',flexDirection:'column',gap:12}}>
                         <div>
                           <div style={{display:'flex',justifyContent:'space-between',fontSize:14,marginBottom:4}}>
-                            <span>ডেইলি গ্রোথ (Daily Growth)</span>
+                            <span>{T('dailyGrowth')}</span>
                             <span style={{fontWeight:700}}>{money(analytics.dailyP)}</span>
                           </div>
                           <div style={{background:'#e2e8f0',height:12,borderRadius:6,overflow:'hidden'}}>
@@ -2298,7 +2314,7 @@ function openProduct(p) {
                         </div>
                         <div>
                           <div style={{display:'flex',justifyContent:'space-between',fontSize:14,marginBottom:4}}>
-                            <span>সাপ্তাহিক গ্রোথ (Weekly Growth)</span>
+                            <span>{T('weeklyGrowth')}</span>
                             <span style={{fontWeight:700}}>{money(analytics.weeklyP)}</span>
                           </div>
                           <div style={{background:'#e2e8f0',height:12,borderRadius:6,overflow:'hidden'}}>
@@ -2307,7 +2323,7 @@ function openProduct(p) {
                         </div>
                         <div>
                           <div style={{display:'flex',justifyContent:'space-between',fontSize:14,marginBottom:4}}>
-                            <span>মাসিক গ্রোথ (Monthly Growth)</span>
+                            <span>{T('monthlyGrowth')}</span>
                             <span style={{fontWeight:700}}>{money(analytics.monthlyP)}</span>
                           </div>
                           <div style={{background:'#e2e8f0',height:12,borderRadius:6,overflow:'hidden'}}>
@@ -2322,7 +2338,7 @@ function openProduct(p) {
                       <div style={{display:'flex',flexDirection:'column',gap:14}}>
                         <div>
                           <div style={{display:'flex',justifyContent:'space-between',fontSize:14,marginBottom:4}}>
-                            <span style={{fontWeight:600}}>চলতি মাসের মোট সেলস (Monthly Sales)</span>
+                            <span style={{fontWeight:600}}>{T('monthSales')}</span>
                             <span style={{fontWeight:700, color:'#059669'}}>{money(analytics.monthlyS)}</span>
                           </div>
                           <div style={{background:'#e2e8f0',height:12,borderRadius:6,overflow:'hidden'}}>
@@ -2331,7 +2347,7 @@ function openProduct(p) {
                         </div>
                         <div>
                           <div style={{display:'flex',justifyContent:'space-between',fontSize:14,marginBottom:4}}>
-                            <span style={{fontWeight:600}}>চলতি বছরের মোট সেলস (Yearly Sales)</span>
+                            <span style={{fontWeight:600}}>{T('yearSales')}</span>
                             <span style={{fontWeight:700, color:'#0284c7'}}>{money(analytics.yearlyS)}</span>
                           </div>
                           <div style={{background:'#e2e8f0',height:12,borderRadius:6,overflow:'hidden'}}>
