@@ -416,7 +416,16 @@ export default function App() {
   };
   const stockSellNow = products.reduce((s, p) => s + sellValueOf(p), 0);
 
-  const isEn = currentPageLang() === 'en';
+  // পেজের ভাষা (বাংলা/ইংরেজি) সবসময় ওয়েবসাইটের সাথে মেলানো: অনুবাদ হলে নিজে থেকে আপডেট হবে
+  const [pageLang, setPageLang] = useState(() => currentPageLang());
+  useEffect(() => {
+    const check = () => setPageLang(currentPageLang());
+    check();
+    const mo = new MutationObserver(check);
+    mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+    return () => mo.disconnect();
+  }, []);
+  const isEn = pageLang === 'en';
   function monthKeyOf(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
   function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function monthLabel(key, en, withYear = true) {
@@ -465,7 +474,11 @@ export default function App() {
     const rowsSrc = spec.type === 'month' ? monthlyRows.filter(m => m.key === spec.key) : monthlyRows;
     const monthRows = rowsSrc.map(m => `<tr><td>${monthLabel(m.key, en)}</td><td>${fmtTk(m.sales)}</td><td>${fmtTk(m.cost)}</td><td>${fmtTk(m.profit)}</td></tr>`).join('');
     const prodRows = products.map(p => {
-      const st = p.shared_pool ? `${p.stock} ${UNIT_BN[p.stock_unit || 'kg']}` : (p.product_variants || []).length ? '—' : `${p.stock}`;
+      const st = p.shared_pool
+        ? `${p.stock} ${UNIT_BN[p.stock_unit || 'kg']}`
+        : (p.product_variants || []).length
+          ? (p.product_variants || []).map(v => `${v.label}: ${v.stock}`).join(', ')
+          : `${p.stock}`;
       return `<tr><td>${p.name}</td><td>${st}</td><td>${fmtTk(sellValueOf(p))}</td></tr>`;
     }).join('');
     const logo = settings.logo ? `<img src="${settings.logo}" alt="Logo" style="height:56px;width:56px;border-radius:50%;object-fit:cover;" />` : '';
