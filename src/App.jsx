@@ -381,6 +381,97 @@ export default function App() {
   const revenue = orders.reduce((sum, o) => sum + Number(o.total || 0) * orderRatio(o), 0);
   const totalProfit = orders.reduce((sum, o) => sum + Number(o.profit || 0) * orderRatio(o), 0);
 
+
+  const fmtTk = n => '৳ ' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const [openMonthly, setOpenMonthly] = useState(false);
+  const [openSales, setOpenSales] = useState(false);
+
+  // প্রতি মাসের বিক্রি, ক্রয়মূল্য ও প্রফিট (আদায়কৃত অংশ অনুযায়ী), রিসেন্ট মাস উপরে
+  const monthlyRows = useMemo(() => {
+    const m = {};
+    orders.forEach(o => {
+      const r = orderRatio(o);
+      if (r <= 0) return;
+      const d = new Date(o.created_at);
+      const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+      if (!m[key]) m[key] = { key, sales: 0, profit: 0 };
+      m[key].sales += Number(o.total || 0) * r;
+      m[key].profit += Number(o.profit || 0) * r;
+    });
+    return Object.values(m)
+      .map(x => ({ ...x, cost: x.sales - x.profit }))
+      .sort((a, b) => (a.key < b.key ? 1 : -1));
+  }, [orders]);
+
+  // বিক্রয় মূল্যে অবিক্রিত মাল (এখনকার স্টক × বিক্রয় দর)
+  const sellValueOf = p => {
+    const vars = p.product_variants || [];
+    if (p.shared_pool && vars.length) {
+      const big = vars.reduce((b, v) => (!b || unitsOf(v) > unitsOf(b) ? v : b), null);
+      const perUnit = big && Number(big.price || 0) > 0 ? Number(big.price) / unitsOf(big) : 0;
+      return Number(p.base_stock || 0) * perUnit;
+    }
+    if (vars.length) return vars.reduce((a, v) => a + Number(v.stock || 0) * Number(v.price || 0), 0);
+    return Number(p.stock || 0) * Number(p.price || 0);
+  };
+  const stockSellNow = products.reduce((s, p) => s + sellValueOf(p), 0);
+
+  function buildOverviewHTML(period) {
+    const now = new Date();
+    const start = period === 'daily'
+      ? new Date(now.getFullYear(), now.getMonth(), now.getDate())
+      : period === 'weekly'
+        ? new Date(Date.now() - 7 * 86400000)
+        : new Date(now.getFullYear(), now.getMonth(), 1);
+    const label = period === 'daily' ? 'আজকের' : period === 'weekly' ? 'গত ৭ দিনের' : 'চলতি মাসের';
+    const ord = orders.filter(o => o.status !== 'Cancelled' && new Date(o.created_at) >= start);
+    const sales = ord.reduce((s, o) => s + Number(o.total || 0) * orderRatio(o), 0);
+    const profit = ord.reduce((s, o) => s + Number(o.profit || 0) * orderRatio(o), 0);
+    const inP = e => e.entry_date && new Date(e.entry_date) >= start;
+    const sumP = type => entries.filter(e => e.entry_type === type && inP(e)).reduce((s, e) => s + Number(e.amount || 0), 0);
+    const sumAll = type => entries.filter(e => e.entry_type === type).reduce((s, e) => s + Number(e.amount || 0), 0);
+    const dailyExpP = sumP('expense');
+    const cashNow = sumAll('investment') + orders.filter(o => o.status !== 'Cancelled')
+      .reduce((s, o) => s + Number(o.total || 0) * orderRatio(o), 0)
+      - sumAll('purchase') - sumAll('asset') - sumAll('expense');
+    const cardHTML = (k, v) => `<div class="c">${k}<b>${fmtTk(v)}</b></div>`;
+    const monthRows = monthlyRows.map(m => `<tr><td>${m.key}</td><td>${fmtTk(m.sales)}</td><td>${fmtTk(m.cost)}</td><td>${fmtTk(m.profit)}</td></tr>`).join('');
+    const prodRows = products.map(p => {
+      const st = p.shared_pool ? `${p.stock} ${UNIT_BN[p.stock_unit || 'kg']}` : (p.product_variants || []).length ? 'বিভিন্ন সাইজ' : `${p.stock} পিস`;
+      return `<tr><td>${p.name}</td><td>${st}</td><td>${fmtTk(sellValueOf(p))}</td></tr>`;
+    }).join('');
+    return `<!doctype html><html><head><meta charset="utf-8"><title>Friends Bazaar - ${label} ব্যবসার হিসাব</title>
+<style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a}h1{margin:0 0 4px;font-size:22px}h2{font-size:16px;margin:22px 0 8px;border-bottom:1px solid #e2e8f0;padding-bottom:4px}
+table{width:100%;border-collapse:collapse;margin:6px 0 10px}td,th{border:1px solid #cbd5e1;padding:6px 8px;font-size:12px;text-align:left}th{background:#f1f5f9}
+.grid{display:flex;gap:10px;flex-wrap:wrap}.c{border:1px solid #cbd5e1;border-radius:8px;padding:10px 14px;min-width:200px;font-size:12px}.c b{display:block;font-size:16px;margin-top:4px}
+.note{font-size:11px;color:#64748b}@media print{button{display:none}}</style></head><body>
+<h1>Friends Bazaar — ${label} ব্যবসার হিসাব</h1>
+<div class="note">তৈরির সময়: ${now.toLocaleString('en-GB')}</div>
+<h2>${label} হিসাব</h2>
+<div class="grid">
+${cardHTML('বিক্রয় (আদায়কৃত)', sales)}${cardHTML('ক্রয়মূল্য (বিক্রিত মাল)', sales - profit)}${cardHTML('গ্রস প্রফিট', profit)}${cardHTML('দৈনন্দিন খরচ', dailyExpP)}${cardHTML('নেট প্রফিট', profit - dailyExpP)}${cardHTML('কেনা (কাঁচামাল)', sumP('purchase'))}${cardHTML('সম্পদ কেনা', sumP('asset'))}
+</div>
+<h2>বর্তমান অবস্থা (সব সময়ের)</h2>
+<div class="grid">
+${cardHTML('ব্যবসার নগদ টাকা', cashNow)}${cardHTML('অবিক্রিত মালের মূল্য (বিক্রয় দরে)', stockSellNow)}${cardHTML('বিনিয়োগ (মোট)', sumAll('investment'))}${cardHTML('সম্পদ (মোট)', sumAll('asset'))}
+</div>
+<h2>প্রতি মাসের হিসাব (বিক্রি, ক্রয়মূল্য, প্রফিট)</h2>
+<table><thead><tr><th>মাস</th><th>বিক্রি</th><th>ক্রয়মূল্য</th><th>প্রফিট</th></tr></thead><tbody>${monthRows || '<tr><td colspan="4">কোনো বিক্রি নেই</td></tr>'}</tbody></table>
+<h2>প্রতিটি পণ্যের বর্তমান স্টক ও বিক্রয় মূল্য</h2>
+<table><thead><tr><th>পণ্য</th><th>বর্তমান স্টক</th><th>বিক্রয় মূল্যে মূল্য</th></tr></thead><tbody>${prodRows}</tbody></table>
+<button onclick="window.print()">প্রিন্ট / PDF</button>
+</body></html>`;
+  }
+
+  function openOverviewPdf(period) {
+    const w = window.open('', '_blank');
+    if (!w) return setNotice('পপ-আপ ব্লক হয়েছে। ব্রাউজারে অনুমতি দিন।');
+    w.document.write(buildOverviewHTML(period));
+    w.document.close();
+    w.focus();
+    setTimeout(() => w.print(), 500);
+  }
+
   const analytics = useMemo(() => {
     const now = new Date();
     const todayStr = now.toDateString();
@@ -1242,18 +1333,40 @@ function openProduct(p) {
     // ব্যবসার নগদ টাকা = বিনিয়োগ + বিক্রয় − পণ্য কেনা − সম্পদ − দৈনন্দিন খরচ
     const cash = invTotal + salesCash - purchasesTotal - assetsTotal - dailyExp;
 
-    // অবিক্রিত মালের মূল্য (স্টক × ক্রয়মূল্য)
-    const stockValue = products.reduce((s, p) => {
+    // অবিক্রিত মালের মূল্য = বর্তমান স্টক × প্রতি একক খরচ (কেনার এন্ট্রি থেকে)
+    const toPoolQty = (qty, fromU, poolU) => {
+      const q = Number(qty || 0);
+      if (!q) return 0;
+      if (poolU === 'kg' && fromU === 'g') return q / 1000;
+      if (poolU === 'g' && fromU === 'kg') return q * 1000;
+      return q;
+    };
+    const stockValByProd = {};
+    products.forEach(p => {
+      const id = String(p.id);
       const vars = p.product_variants || [];
+      const pu = p.stock_unit || 'kg';
       if (p.shared_pool && vars.length) {
-        // একই স্টক পুল: মোট পুল × প্রতি একক (কেজি/গ্রাম/পিস) গড় ক্রয়মূল্য। সাইজের স্টক যোগ করা হয় না, না হলে একই মাল দুবার গোনা হয়।
-        const perUnit = vars.map(v => Number(v.cost || 0) / unitsOf(v)).filter(x => x > 0);
-        const avg = perUnit.length ? perUnit.reduce((a, b) => a + b, 0) / perUnit.length : 0;
-        return s + Number(p.base_stock || 0) * avg;
+        const buys = entries.filter(e => e.entry_type === 'purchase' && String(e.product_id) === id);
+        const amt = buys.reduce((s, e) => s + Number(e.amount || 0), 0);
+        const qty = buys.reduce((s, e) => s + toPoolQty(e.qty, e.qty_unit || pu, pu), 0);
+        let perUnit = 0;
+        if (amt > 0 && qty > 0) perUnit = amt / qty;
+        else {
+          const pc = vars.map(v => Number(v.cost || 0) / unitsOf(v)).filter(x => x > 0);
+          perUnit = pc.length ? pc.reduce((a, b) => a + b, 0) / pc.length : 0;
+        }
+        stockValByProd[id] = Number(p.base_stock || 0) * perUnit;
+      } else if (vars.length) {
+        stockValByProd[id] = vars.reduce((a, v) => a + Number(v.stock || 0) * Number(v.cost || 0), 0);
+      } else {
+        stockValByProd[id] = Number(p.stock || 0) * Number(p.cost || 0);
       }
-      if (vars.length) return s + vars.reduce((a, v) => a + Number(v.stock || 0) * Number(v.cost || 0), 0);
-      return s + Number(p.stock || 0) * Number(p.cost || 0);
-    }, 0);
+    });
+    const stockValue = Object.values(stockValByProd).reduce((a, b) => a + b, 0);
+    const sellValByProd = {};
+    products.forEach(p => { sellValByProd[String(p.id)] = sellValueOf(p); });
+    const stockSellValue = stockSellNow;
 
     // পণ্য তালিকায় কোনটা দেখাবে: হাতে স্টক আছে, অথবা আগে বিক্রি হয়েছে, এবং ম্যানুয়ালি ডিলিট না করা
     const isShownInAccounts = p => {
@@ -1287,7 +1400,7 @@ function openProduct(p) {
           {card('বিক্রয় (পেইড)', money(salesCash), '#059669')}
           {card('নেট প্রফিট', money(netProfit), netProfit >= 0 ? '#7c3aed' : '#dc2626')}
           {card('ব্যবসার নগদ টাকা', money(cash), '#0f766e')}
-          {card('অবিক্রিত মালের মূল্য', money(stockValue), '#d97706')}
+          {card('অবিক্রিত মালের মূল্য (বিক্রয় দরে)', money(stockSellValue), '#d97706')}
           {card('পেমেন্ট বাকি (DUE/পেয়েবল)', money(pendingRevenue), '#64748b')}
         </div>
 
@@ -1310,7 +1423,7 @@ function openProduct(p) {
             {line('সম্পদ কেনা (মেশিন/সরঞ্জাম)', '− ' + money(assetsTotal), '#7c3aed')}
             {line('দৈনন্দিন খরচ', '− ' + money(dailyExp), '#dc2626')}
             {line('বর্তমান নগদ টাকা', money(cash), '#0f766e', true)}
-            <p style={{fontSize:12,color:'#64748b',marginBottom:0}}>অবিক্রিত মাল {money(stockValue)} এবং সম্পদ {money(assetsTotal)} আলাদাভাবে আছে।</p>
+            <p style={{fontSize:12,color:'#64748b',marginBottom:0}}>অবিক্রিত মাল {money(stockSellValue)} এবং সম্পদ {money(assetsTotal)} আলাদাভাবে আছে।</p>
           </div>
         </div>
 
@@ -1362,7 +1475,7 @@ function openProduct(p) {
                       <td style={{padding:10,color:'#0284c7',fontWeight:700}}>{isEd ? inp('profit', auto.profit) : (started ? money(profit) : <span style={{color:'#94a3b8',fontWeight:500}}>বিক্রি শুরু হয়নি</span>)}</td>
                       <td style={{padding:10,color:loss>0?'#dc2626':'#64748b',fontWeight:700}}>{started ? money(loss) : '—'}</td>
                       <td style={{padding:10}}>
-                        {isEd && (!hasVars || p.shared_pool) ? inp('stock', p.stock, 80) : (p.shared_pool ? `${p.stock} ${UNIT_BN[p.stock_unit || 'kg']}` : p.stock)}
+                        {isEd && (!hasVars || p.shared_pool) ? inp('stock', p.stock, 80) : (<>{p.shared_pool ? `${p.stock} ${UNIT_BN[p.stock_unit || 'kg']}` : p.stock}<div style={{fontSize:11,color:'#64748b'}}>বিক্রয় মূল্য ৳ {money(sellValByProd[String(p.id)] || 0)}</div></>)}
                         {hasVars && !p.shared_pool && <div style={{fontSize:11,color:'#64748b'}}>ভ্যারিয়েন্ট থেকে</div>}
                         {p.shared_pool && <div style={{fontSize:11,color:'#64748b'}}>স্টক পুল ({UNIT_BN[p.stock_unit || 'kg']})</div>}
                       </td>
@@ -1995,6 +2108,12 @@ function openProduct(p) {
                 <div style={{backgroundImage:`linear-gradient(#f8fafcee,#f8fafcee),url("${settings.dashboardBg}")`,backgroundSize:'cover',padding:20,borderRadius:20}}>
                   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:25}}>
                     <h2>⚙️ বিজনেস অ্যানালিটিক্স ও অ্যাডমিন প্যানেল</h2>
+                <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',margin:'8px 0 14px'}}>
+                  <span style={{fontWeight:600,color:'#334155'}}>ওভারভিউ PDF ডাউনলোড:</span>
+                  <button onClick={()=>openOverviewPdf('daily')} style={btn('#0284c7')}>প্রতিদিন</button>
+                  <button onClick={()=>openOverviewPdf('weekly')} style={btn('#0284c7')}>সাপ্তাহিক</button>
+                  <button onClick={()=>openOverviewPdf('monthly')} style={btn('#0284c7')}>মাসিক</button>
+                </div>
                     <button style={btn('#ef4444')} onClick={logout}>লগআউট</button>
                   </div>
 
@@ -2024,10 +2143,52 @@ function openProduct(p) {
                       <p style={{margin:'0 0 5px 0',color:'#64748b',fontWeight:600}}>সাপ্তাহিক প্রফিট (Weekly)</p>
                       <h4 style={{margin:0,fontSize:20,color:'#0284c7'}}>{money(analytics.weeklyP)}</h4>
                     </div>
-                    <div style={{background:'#fff',padding:20,borderRadius:12,borderLeft:'5px solid #8b5cf6',boxShadow:'0 2px 5px rgba(0,0,0,0.05)'}}>
-                      <p style={{margin:'0 0 5px 0',color:'#64748b',fontWeight:600}}>মাসিক প্রফিট (Monthly)</p>
-                      <h4 style={{margin:0,fontSize:20,color:'#7c3aed'}}>{money(analytics.monthlyP)}</h4>
+                    <>
+                    <div onClick={()=>setOpenMonthly(!openMonthly)} style={{background:'#fff',padding:20,borderRadius:12,borderLeft:'5px solid #8b5cf6',boxShadow:'0 2px 5px rgba(0,0,0,0.05)',cursor:'pointer',gridColumn: openMonthly ? '1 / -1' : undefined}}>
+                      <p style={{margin:'0 0 5px 0',color:'#64748b',fontWeight:600}}>মাসিক প্রফিট (রিসেন্ট মাস: {monthlyRows[0] ? monthlyRows[0].key : '—'}) · ক্লিক করে সব মাস</p>
+                      <h4 style={{margin:0,fontSize:20,color:'#7c3aed'}}>{money(monthlyRows[0] ? monthlyRows[0].profit : 0)}</h4>
+                      {openMonthly && (
+                        <table style={{width:'100%',marginTop:10,fontSize:13,borderCollapse:'collapse'}}>
+                          <thead><tr>
+                            <th style={{textAlign:'left',padding:6}}>মাস</th>
+                            <th style={{textAlign:'right',padding:6}}>বিক্রি</th>
+                            <th style={{textAlign:'right',padding:6}}>ক্রয়মূল্য</th>
+                            <th style={{textAlign:'right',padding:6}}>প্রফিট</th>
+                          </tr></thead>
+                          <tbody>{monthlyRows.map(m => (
+                            <tr key={m.key} style={{borderTop:'1px solid #e2e8f0'}}>
+                              <td style={{padding:6}}>{m.key}</td>
+                              <td style={{padding:6,textAlign:'right'}}>{money(m.sales)}</td>
+                              <td style={{padding:6,textAlign:'right'}}>{money(m.cost)}</td>
+                              <td style={{padding:6,textAlign:'right'}}>{money(m.profit)}</td>
+                            </tr>
+                          ))}</tbody>
+                        </table>
+                      )}
                     </div>
+                    <div onClick={()=>setOpenSales(!openSales)} style={{background:'#fff',padding:20,borderRadius:12,borderLeft:'5px solid #059669',boxShadow:'0 2px 5px rgba(0,0,0,0.05)',cursor:'pointer',gridColumn: openSales ? '1 / -1' : undefined}}>
+                      <p style={{margin:'0 0 5px 0',color:'#64748b',fontWeight:600}}>মাসিক সেল (রিসেন্ট মাস: {monthlyRows[0] ? monthlyRows[0].key : '—'}) · ক্লিক করে সব মাস</p>
+                      <h4 style={{margin:0,fontSize:20,color:'#059669'}}>{money(monthlyRows[0] ? monthlyRows[0].sales : 0)}</h4>
+                      {openSales && (
+                        <table style={{width:'100%',marginTop:10,fontSize:13,borderCollapse:'collapse'}}>
+                          <thead><tr>
+                            <th style={{textAlign:'left',padding:6}}>মাস</th>
+                            <th style={{textAlign:'right',padding:6}}>বিক্রি</th>
+                            <th style={{textAlign:'right',padding:6}}>ক্রয়মূল্য</th>
+                            <th style={{textAlign:'right',padding:6}}>প্রফিট</th>
+                          </tr></thead>
+                          <tbody>{monthlyRows.map(m => (
+                            <tr key={m.key} style={{borderTop:'1px solid #e2e8f0'}}>
+                              <td style={{padding:6}}>{m.key}</td>
+                              <td style={{padding:6,textAlign:'right'}}>{money(m.sales)}</td>
+                              <td style={{padding:6,textAlign:'right'}}>{money(m.cost)}</td>
+                              <td style={{padding:6,textAlign:'right'}}>{money(m.profit)}</td>
+                            </tr>
+                          ))}</tbody>
+                        </table>
+                      )}
+                    </div>
+                    </>
                     <div style={{background:'#fff',padding:20,borderRadius:12,borderLeft:'5px solid #f59e0b',boxShadow:'0 2px 5px rgba(0,0,0,0.05)'}}>
                       <p style={{margin:'0 0 5px 0',color:'#64748b',fontWeight:600}}>বার্ষিক প্রফিট (Yearly)</p>
                       <h4 style={{margin:0,fontSize:20,color:'#d97706'}}>{money(analytics.yearlyP)}</h4>
