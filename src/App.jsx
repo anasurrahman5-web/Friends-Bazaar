@@ -1421,7 +1421,7 @@ function openProduct(p) {
 
     // পণ্যভিত্তিক বিক্রি ও বিক্রিত মালের খরচ
     const byProduct = {};
-    const ensure = k => (byProduct[k] = byProduct[k] || { sold: 0, cogs: 0, pieces: 0, spent: 0 });
+    const ensure = k => (byProduct[k] = byProduct[k] || { sold: 0, cogs: 0, pieces: 0, soldUnits: 0, spent: 0 });
     activeOrders.forEach(o => {
       const rt = ratioOf(o);
       if (rt <= 0) return;
@@ -1434,6 +1434,9 @@ function openProduct(p) {
         r.sold += Number(oi.price ?? oi.unit_price ?? 0) * q * dfac * rt;
         r.cogs += Number(oi.unit_cost || 0) * q * rt;
         r.pieces += q;
+        const prodRef = products.find(x => String(x.id) === String(oi.product_id));
+        const pvRef = (prodRef?.product_variants || []).find(v => String(v.id) === String(oi.variant_id));
+        r.soldUnits += q * (pvRef ? unitsOf(pvRef) : 1);
       });
     });
     const sumE = (type, partner) => entries
@@ -1500,6 +1503,38 @@ function openProduct(p) {
     const stockSellValue = stockSellNow;
 
     // পণ্য তালিকায় কোনটা দেখাবে: হাতে স্টক আছে, অথবা আগে বিক্রি হয়েছে, এবং ম্যানুয়ালি ডিলিট না করা
+    const round3 = v => Math.round(Number(v || 0) * 1000) / 1000;
+    // কত পরিমাণ বিক্রি হয়েছে কিন্তু পুরো পরিশোধ হয়নি (ডিউ)
+    const dueQtyOf = (id, isShared) => {
+      let q = 0;
+      orders.filter(o => o.status !== 'Cancelled' && o.payment_status !== 'paid').forEach(o => {
+        (o.order_items || []).forEach(oi => {
+          if (String(oi.product_id) !== id) return;
+          const prodRef = products.find(x => String(x.id) === id);
+          const pvRef = (prodRef?.product_variants || []).find(v => String(v.id) === String(oi.variant_id));
+          q += Number(oi.qty || 0) * (isShared && pvRef ? unitsOf(pvRef) : 1);
+        });
+      });
+      return q;
+    };
+    const reconRows = products.map(p => {
+      const id = String(p.id);
+      const pu = p.stock_unit || 'kg';
+      const isShared = !!(p.shared_pool && (p.product_variants || []).length);
+      const buys = entries.filter(e => e.entry_type === 'purchase' && String(e.product_id) === id);
+      const bought = isShared
+        ? buys.reduce((s, e) => s + toPoolQty(e.qty, e.qty_unit || pu, pu), 0)
+        : buys.reduce((s, e) => s + Number(e.qty || 0), 0);
+      const r = byProduct[id] || {};
+      const sold = isShared ? Number(r.soldUnits || 0) : Number(r.pieces || 0);
+      const stock = isShared
+        ? Number(p.base_stock || 0)
+        : (p.product_variants || []).length
+          ? (p.product_variants || []).reduce((a, v) => a + Number(v.stock || 0), 0)
+          : Number(p.stock || 0);
+      const diff = bought - sold - stock;
+      return { p, unit: isShared ? UNIT_BN[pu] : UNIT_BN.pcs, bought, sold, stock, diff, due: dueQtyOf(id, isShared) };
+    }).filter(x => x.bought > 0 || x.sold > 0 || x.stock > 0);
     const isShownInAccounts = p => {
       if (pAcc[String(p.id)]?.hidden) return false;
       const r = byProduct[String(p.id)] || { sold: 0, pieces: 0 };
@@ -1570,7 +1605,7 @@ function openProduct(p) {
                 <tr style={{background:'#f1f5f9',textAlign:'left'}}>
                   <th style={{padding:10}}>পণ্য</th>
                   <th style={{padding:10}}>মোট খরচ (কেনা)</th>
-                  <th style={{padding:10}}>বিক্রি পিস</th>
+                  <th style={{padding:10}}>বিক্রি (পিস/কেজি/গ্রাম)</th>
                   <th style={{padding:10}}>বিক্রি (টাকা)</th>
                   <th style={{padding:10}}>প্রফিট</th>
                   <th style={{padding:10}}>লোকসান</th>
@@ -1601,7 +1636,7 @@ function openProduct(p) {
                     <tr key={p.id} style={{borderBottom:'1px solid #e2e8f0',verticalAlign:'top'}}>
                       <td style={{padding:10,fontWeight:700}}>{p.name}</td>
                       <td style={{padding:10,color:'#dc2626'}}>{isEd ? inp('spent', auto.spent) : money(spent)}</td>
-                      <td style={{padding:10}}>{isEd ? inp('pieces', auto.pieces, 80) : pieces}</td>
+                      <td style={{padding:10}}>{isEd ? inp('pieces', auto.pieces, 80) : (p.shared_pool ? `${Math.round(Number(r.soldUnits || 0) * 1000) / 1000} ${UNIT_BN[p.stock_unit || 'kg']}` : `${pieces} ${UNIT_BN.pcs}`)}</td>
                       <td style={{padding:10,color:'#059669'}}>{isEd ? inp('sold', auto.sold) : money(sold)}</td>
                       <td style={{padding:10,color:'#0284c7',fontWeight:700}}>{isEd ? inp('profit', auto.profit) : (started ? money(profit) : <span style={{color:'#94a3b8',fontWeight:500}}>বিক্রি শুরু হয়নি</span>)}</td>
                       <td style={{padding:10,color:loss>0?'#dc2626':'#64748b',fontWeight:700}}>{started ? money(loss) : '—'}</td>
@@ -1629,6 +1664,34 @@ function openProduct(p) {
               </tbody>
             </table>
           </div>
+          <div style={{background:'#ffffff',border:'1px solid #e2e8f0',borderRadius:14,padding:20,marginBottom:20}}>
+          <h3 style={{marginTop:0}}>🧾 স্টক মিলিয়ে দেখা (কেনা − বিক্রি − স্টক = ০ হওয়া উচিত)</h3>
+          <p style={{fontSize:13,color:'#64748b',marginTop:-6}}>কেনার এন্ট্রি, বিক্রির অর্ডার ও বর্তমান স্টক মিলিয়ে দেখা হয়। যেখানে সংখ্যা ০ নয়, সেখানে এন্ট্রি বা অর্ডারে ভুল বা বাদ পড়া থাকতে পারে।</p>
+          <div style={{overflowX:'auto'}}>
+            <table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
+              <thead><tr style={{background:'#f8fafc'}}>
+                <th style={{textAlign:'left',padding:8}}>পণ্য</th>
+                <th style={{textAlign:'right',padding:8}}>কেনা</th>
+                <th style={{textAlign:'right',padding:8}}>বিক্রি</th>
+                <th style={{textAlign:'right',padding:8}}>ডিউ (বাকি বিক্রি)</th>
+                <th style={{textAlign:'right',padding:8}}>বর্তমান স্টক</th>
+                <th style={{textAlign:'right',padding:8}}>মিল</th>
+              </tr></thead>
+              <tbody>{reconRows.map(x => (
+                <tr key={x.p.id} style={{borderTop:'1px solid #e2e8f0'}}>
+                  <td style={{padding:8}}>{x.p.name}</td>
+                  <td style={{padding:8,textAlign:'right'}}>{round3(x.bought)} {x.unit}</td>
+                  <td style={{padding:8,textAlign:'right'}}>{round3(x.sold)} {x.unit}</td>
+                  <td style={{padding:8,textAlign:'right'}}>{round3(x.due)} {x.unit}</td>
+                  <td style={{padding:8,textAlign:'right'}}>{round3(x.stock)} {x.unit}</td>
+                  <td style={{padding:8,textAlign:'right',fontWeight:700,color: Math.abs(x.diff) < 0.001 ? '#059669' : '#dc2626'}}>
+                    {Math.abs(x.diff) < 0.001 ? '✓ মিলেছে' : `⚠ ${round3(x.diff)} ${x.unit} গরমিল`}
+                  </td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </div>
           {products.some(p => pAcc[String(p.id)]?.hidden) && (
             <div style={{background:'#fff',border:'1px dashed #94a3b8',borderRadius:12,padding:15,marginTop:12}}>
               <b>হিসাব থেকে সরানো পণ্য:</b>
