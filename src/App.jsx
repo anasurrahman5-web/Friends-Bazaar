@@ -189,7 +189,7 @@ export default function App() {
   const [showPw, setShowPw] = useState(false);
   const [showForgot, setShowForgot] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
-  const [entryForm, setEntryForm] = useState({ type: 'purchase', product_id: '', partner: 'owner', amount: '', qty: '', qty_unit: 'kg', note: '', entry_date: new Date().toISOString().slice(0, 10) });
+  const [entryForm, setEntryForm] = useState({ type: 'purchase', product_id: '', partner: 'owner', amount: '', qty: '', qty_unit: 'kg', yield_pcs: '', note: '', entry_date: new Date().toISOString().slice(0, 10) });
   const [dragIdx, setDragIdx] = useState(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [isZoomed, setIsZoomed] = useState(false);
@@ -1336,7 +1336,7 @@ function openProduct(p) {
   function startEntryEdit(en) {
     setEntryEdit({
       id: en.id, entry_type: en.entry_type, product_id: en.product_id ? String(en.product_id) : '',
-      partner: en.partner || 'owner', amount: String(en.amount ?? ''), qty: en.qty ? String(en.qty) : '', qty_unit: en.qty_unit || 'kg',
+      partner: en.partner || 'owner', amount: String(en.amount ?? ''), qty: en.qty ? String(en.qty) : '', qty_unit: en.qty_unit || 'kg', yield_pcs: en.yield_pcs != null ? String(en.yield_pcs) : '',
       note: en.note || '', entry_date: en.entry_date
     });
   }
@@ -1352,6 +1352,7 @@ function openProduct(p) {
       amount,
       qty: f.entry_type === 'purchase' && f.qty ? Number(f.qty) : null,
       qty_unit: f.qty_unit || 'kg',
+      yield_pcs: (f.qty_unit || 'kg') === 'kg' && f.yield_pcs ? Number(f.yield_pcs) : null,
       note: f.note.trim(),
       entry_date: f.entry_date
     };
@@ -1377,6 +1378,7 @@ function openProduct(p) {
       amount,
       qty: f.type === 'purchase' && f.qty ? Number(f.qty) : null,
       qty_unit: f.qty_unit || 'kg',
+      yield_pcs: (f.qty_unit || 'kg') === 'kg' && f.yield_pcs ? Number(f.yield_pcs) : null,
       note: f.note.trim(),
       entry_date: f.entry_date
     };
@@ -1436,7 +1438,8 @@ function openProduct(p) {
         r.pieces += q;
         const prodRef = products.find(x => String(x.id) === String(oi.product_id));
         const pvRef = (prodRef?.product_variants || []).find(v => String(v.id) === String(oi.variant_id));
-        r.soldUnits += q * (pvRef ? unitsOf(pvRef) : 1);
+        const unitAtSale = oi.variant_units != null ? Number(oi.variant_units) : (pvRef ? unitsOf(pvRef) : 1);
+        r.soldUnits += q * unitAtSale;
       });
     });
     const sumE = (type, partner) => entries
@@ -1507,12 +1510,16 @@ function openProduct(p) {
     // কত পরিমাণ বিক্রি হয়েছে কিন্তু পুরো পরিশোধ হয়নি (ডিউ)
     const dueQtyOf = (id, isShared) => {
       let q = 0;
-      orders.filter(o => o.status !== 'Cancelled' && o.payment_status !== 'paid').forEach(o => {
+      // ডিউ = বিক্রির যে অংশের টাকা এখনো পাওয়া যায়নি (অর্ডারের বাকি অনুপাতে)
+      orders.filter(o => o.status !== 'Cancelled').forEach(o => {
+        const unpaid = 1 - orderRatio(o);
+        if (unpaid <= 0) return;
         (o.order_items || []).forEach(oi => {
           if (String(oi.product_id) !== id) return;
           const prodRef = products.find(x => String(x.id) === id);
           const pvRef = (prodRef?.product_variants || []).find(v => String(v.id) === String(oi.variant_id));
-          q += Number(oi.qty || 0) * (isShared && pvRef ? unitsOf(pvRef) : 1);
+          const unitAtSale = oi.variant_units != null ? Number(oi.variant_units) : (pvRef ? unitsOf(pvRef) : 1);
+          q += Number(oi.qty || 0) * (isShared ? unitAtSale : 1) * unpaid;
         });
       });
       return q;
@@ -1522,9 +1529,15 @@ function openProduct(p) {
       const pu = p.stock_unit || 'kg';
       const isShared = !!(p.shared_pool && (p.product_variants || []).length);
       const buys = entries.filter(e => e.entry_type === 'purchase' && String(e.product_id) === id);
+      const kgBuys = buys.filter(e => (e.qty_unit || 'kg') !== 'pcs');
+      const pcsBuys = buys.filter(e => (e.qty_unit || 'kg') === 'pcs');
+      const yieldOk = kgBuys.every(e => e.yield_pcs != null);
+      const unitMismatch = !isShared && kgBuys.length > 0 && !yieldOk;
       const bought = isShared
         ? buys.reduce((s, e) => s + toPoolQty(e.qty, e.qty_unit || pu, pu), 0)
-        : buys.reduce((s, e) => s + Number(e.qty || 0), 0);
+        : unitMismatch
+          ? kgBuys.reduce((s, e) => s + Number(e.qty || 0), 0)
+          : pcsBuys.reduce((s, e) => s + Number(e.qty || 0), 0) + kgBuys.reduce((s, e) => s + Number(e.yield_pcs || 0), 0);
       const r = byProduct[id] || {};
       const sold = isShared ? Number(r.soldUnits || 0) : Number(r.pieces || 0);
       const stock = isShared
@@ -1532,8 +1545,9 @@ function openProduct(p) {
         : (p.product_variants || []).length
           ? (p.product_variants || []).reduce((a, v) => a + Number(v.stock || 0), 0)
           : Number(p.stock || 0);
-      const diff = bought - sold - stock;
-      return { p, unit: isShared ? UNIT_BN[pu] : UNIT_BN.pcs, bought, sold, stock, diff, due: dueQtyOf(id, isShared) };
+      const diff = unitMismatch ? null : bought - sold - stock;
+      const dueFlag = null;
+      return { p, unit: isShared ? UNIT_BN[pu] : (unitMismatch ? UNIT_BN.kg : UNIT_BN.pcs), bought, sold, stock, diff, unitMismatch, due: dueQtyOf(id, isShared) };
     }).filter(x => x.bought > 0 || x.sold > 0 || x.stock > 0);
     const isShownInAccounts = p => {
       if (pAcc[String(p.id)]?.hidden) return false;
@@ -1684,8 +1698,8 @@ function openProduct(p) {
                   <td style={{padding:8,textAlign:'right'}}>{round3(x.sold)} {x.unit}</td>
                   <td style={{padding:8,textAlign:'right'}}>{round3(x.due)} {x.unit}</td>
                   <td style={{padding:8,textAlign:'right'}}>{round3(x.stock)} {x.unit}</td>
-                  <td style={{padding:8,textAlign:'right',fontWeight:700,color: Math.abs(x.diff) < 0.001 ? '#059669' : '#dc2626'}}>
-                    {Math.abs(x.diff) < 0.001 ? '✓ মিলেছে' : `⚠ ${round3(x.diff)} ${x.unit} গরমিল`}
+                  <td style={{padding:8,textAlign:'right',fontWeight:700,color: x.diff === null ? '#b45309' : Math.abs(x.diff) < 0.001 ? '#059669' : '#dc2626'}}>
+                    {x.diff === null ? 'কেজি থেকে পিসে রূপান্তর দরকার' : Math.abs(x.diff) < 0.001 ? '✓ মিলেছে' : `⚠ ${round3(x.diff)} ${x.unit} গরমিল`}
                   </td>
                 </tr>
               ))}</tbody>
@@ -1762,6 +1776,9 @@ function openProduct(p) {
                   </select>
                 </div>
             )}
+            {entryForm.qty_unit === 'kg' && entryForm.type === 'purchase' && (
+                  <input style={inputStyle} type="number" min="0" step="any" placeholder="এই কেজি থেকে কত পিস তৈরি হয়েছে (ঐচ্ছিক)" value={entryForm.yield_pcs} onChange={e=>setEntryForm({...entryForm, yield_pcs:e.target.value})}/>
+                )}
             <input style={inputStyle} placeholder="কী বাবদ (নোট)" value={entryForm.note} onChange={e=>setEntryForm({...entryForm, note:e.target.value})}/>
             <input style={inputStyle} type="date" value={entryForm.entry_date} onChange={e=>setEntryForm({...entryForm, entry_date:e.target.value})}/>
             <button style={btn('#059669')} disabled={busy}>হিসাবে যোগ করুন</button>
