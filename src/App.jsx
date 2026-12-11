@@ -1771,6 +1771,7 @@ function openProduct(p) {
                     <option value="g">গ্রাম</option>
                     <option value="pcs">পিস</option>
                   </select>
+                
                 </div>
             )}
             <input style={inputStyle} placeholder="কী বাবদ (নোট)" value={entryForm.note} onChange={e=>setEntryForm({...entryForm, note:e.target.value})}/>
@@ -2528,7 +2529,7 @@ function openProduct(p) {
                       <div style={{border:'1px dashed #94a3b8',borderRadius:12,padding:15,marginBottom:4}}>
                         <div style={{fontWeight:700,marginBottom:4}}>ভ্যারিয়েন্ট / সাইজ / ওজন (ঐচ্ছিক)</div>
                         <div style={{fontSize:13,color:'#64748b',marginBottom:10}}>যেমন: 20 গ্রাম, 30 গ্রাম, 40 গ্রাম। প্রতিটির আলাদা দাম ও স্টক দিন। ভ্যারিয়েন্ট দিলে উপরের দাম ও স্টক ঘর ফাঁকা রাখতে পারেন।</div>
-                        <label style={{display:'flex',alignItems:'center',gap:8,fontWeight:600,margin:'8px 0'}}>
+                                                <label style={{display:'flex',alignItems:'center',gap:8,fontWeight:600,margin:'8px 0'}}>
                           <input type="checkbox" checked={!!(editing||newProduct).shared_pool} onChange={e=>setProductField('shared_pool', e.target.checked)}/>
                           একই স্টক পুল (যেমন 250g, 500g, 1kg একই মাল থেকে ভাগ হয়)
                         </label>
