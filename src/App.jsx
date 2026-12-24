@@ -168,7 +168,28 @@ export default function App() {
   const [checkout, setCheckout] = useState({ name:'', phone:'', email:'', address:'', paymentMethod:'Cash on Delivery', trxId:'' });
   const [lastOrder, setLastOrder] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNoticeRaw] = useState('');
+  // ক্রেতার পাতায় (শপ / কার্ট / অ্যাকাউন্ট) বার্তা ইংরেজিতে দেখাবে; অ্যাডমিনে আগের মতো
+  const CUST_MSG = {
+    'কার্টটি মুছে ফেলা হয়েছে।': 'Item removed from cart.',
+    'মোবাইল নম্বর অবশ্যই ১১ ডিজিটের হতে হবে।': 'Mobile number must be 11 digits.',
+    'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।': 'Password must be at least 6 characters.',
+    '🎉 অ্যাকাউন্ট তৈরি হয়েছে, আপনি লগইন অবস্থায় আছেন।': '🎉 Account created. You are logged in.',
+    'অ্যাকাউন্ট তৈরি হয়েছে। ইমেইলে পাঠানো লিংকে ক্লিক করে ভেরিফাই করে তারপর লগইন করুন।': 'Account created. Please verify using the link sent to your email, then log in.',
+    'লগইন সফল হয়েছে।': 'Logged in successfully.',
+    'দুঃখিত, পণ্যটি বর্তমানে স্টকে নেই।': 'Sorry, this product is currently out of stock.',
+    'স্টকের অতিরিক্ত পণ্য কার্টে যোগ করা যাবে না।': 'You cannot add more than the available stock.',
+    'বিকাশ পেমেন্টের জন্য ট্রানজেকশন আইডি (TrxID) দেওয়া বাধ্যতামূলক।': 'Please enter the bKash transaction ID (TrxID).',
+    '🎉 আপনার অর্ডারটি সফলভাবে কনফার্ম হয়েছে!': '🎉 Your order has been confirmed!',
+    'আপনার মোবাইল নম্বর যোগ হয়েছে।': 'Your mobile number has been saved.',
+    'মোবাইল নম্বর ১১ ডিজিটের হতে হবে।': 'Mobile number must be 11 digits.',
+  };
+  const CUST_TABS = ['shop', 'cart', 'account'];
+  const setNotice = msg => {
+    const m = String(msg ?? '');
+    const isCust = CUST_TABS.includes(tab);
+    setNoticeRaw(isCust && CUST_MSG[m] ? CUST_MSG[m] : m);
+  };
   
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [selVariant, setSelVariant] = useState(null);
@@ -440,6 +461,7 @@ export default function App() {
 
 
   const fmtTk = n => '৳ ' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const shopMoney = n => 'Tk ' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
   const [lang, setLang] = useState(() => {
     try { return localStorage.getItem('fb_lang') || 'bn'; } catch (e) { return 'bn'; }
   });
@@ -1156,7 +1178,8 @@ function openProduct(p) {
   }
 
   function downloadInvoice(order) {
-    const en = currentPageLang() === 'en';
+    // ক্রেতার পাতা থেকে ইনভয়েস সবসময় ইংরেজিতে; অ্যাডমিন থেকে বাছাই করা ভাষায়
+    const en = (tab === 'cart' || tab === 'account' || tab === 'shop') ? true : lang === 'en';
     const T = en ? {
       code: 'Order Code', date: 'Date', name: 'Customer Name', phone: 'Phone', address: 'Address',
       pay: 'Payment Method', cod: 'Cash on Delivery', bkash: 'bKash', hand: 'Hand Cash', trx: 'bKash TrxID',
@@ -1913,7 +1936,7 @@ function openProduct(p) {
           {tab==='shop' && (
             <div>
               <section style={{backgroundImage:`linear-gradient(#0f172acc,#1e293bcc),url("${settings.banner}")`,backgroundSize:'cover',backgroundPosition:'center',padding:'80px 20px',borderRadius:20,textAlign:'center',color:'#fff',marginBottom:40,boxShadow:'0 10px 25px rgba(0,0,0,0.1)'}}>
-                <h1 style={{fontSize:42,color:'#38bdf8',marginBottom:15}}>স্বাগতম Friends Bazaar-এ</h1>
+                <h1 style={{fontSize:42,color:'#38bdf8',marginBottom:15}}>Welcome to Friends Bazaar</h1>
                 <p style={{fontSize:18,maxWidth:700,margin:'0 auto',lineHeight:1.6}}>{settings.owner.description}</p>
               </section>
               
@@ -1923,17 +1946,17 @@ function openProduct(p) {
                     <div onClick={()=>openProduct(p)} style={{cursor:'pointer',height:220,background:'#f1f5f9',position:'relative'}}>
                       <img src={p.product_variants?.[0]?.image_url || p.image_url || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=500&q=80'} alt={p.name} style={{width:'100%',height:'100%',objectFit:'cover'}}/>
                       <span style={{position:'absolute',top:12,right:12,background:p.stock>0?'#059669':'#dc2626',color:'#fff',padding:'4px 10px',borderRadius:20,fontSize:12,fontWeight:700}}>
-                        {p.stock>0 ? `স্টক: ${p.stock}${p.shared_pool ? ' ' + UNIT_BN[p.stock_unit || 'kg'] : ''}` : 'স্টক আউট'}
+                        {p.stock>0 ? `Stock: ${p.stock}${p.shared_pool ? ' ' + ({kg:'kg',g:'g',pcs:'pcs'}[p.stock_unit || 'kg']) : ''}` : 'Out of stock'}
                       </span>
                     </div>
                     <div style={{padding:20,flex:1,display:'flex',flexDirection:'column',justifyContent:'space-between'}}>
                       <div>
                         <h3 onClick={()=>openProduct(p)} style={{cursor:'pointer',fontSize:18,marginBottom:8,color:'#0f172a'}}>{p.name}</h3>
-                        <strong style={{color:'#059669',fontSize:22}}>{p.product_variants?.length ? 'থেকে ' : ''}{money(p.price)}</strong>
+                        <strong style={{color:'#059669',fontSize:22}}>{p.product_variants?.length ? 'From ' : ''}{shopMoney(p.price)}</strong>
                       </div>
                       <div style={{display:'flex',gap:10,marginTop:20}}>
-                        <button style={{...btn('#0284c7'),flex:1}} disabled={p.stock<1} onClick={()=>p.product_variants?.length?openProduct(p):addToCart(p)}>কার্টে যোগ</button>
-                        <button style={{...btn('#059669'),flex:1}} disabled={p.stock<1} onClick={()=>{ if (p.product_variants?.length) openProduct(p); else { addToCart(p); goTab('cart'); } }}>অর্ডার করুন</button>
+                        <button style={{...btn('#0284c7'),flex:1}} disabled={p.stock<1} onClick={()=>p.product_variants?.length?openProduct(p):addToCart(p)}>Add to cart</button>
+                        <button style={{...btn('#059669'),flex:1}} disabled={p.stock<1} onClick={()=>{ if (p.product_variants?.length) openProduct(p); else { addToCart(p); goTab('cart'); } }}>Order now</button>
                       </div>
                     </div>
                   </div>
@@ -1945,15 +1968,15 @@ function openProduct(p) {
                   <div style={{background:'#fff',padding:30,borderRadius:20,maxWidth:750,width:'100%',maxHeight:'90vh',overflowY:'auto',position:'relative'}}>
                     <button onClick={()=>setSelectedProduct(null)} style={{position:'absolute',top:15,right:15,background:'#ef4444',color:'#fff',border:0,borderRadius:'50%',width:32,height:32,cursor:'pointer',fontWeight:700}}>✕</button>
                     <h2 style={{fontSize:24,marginBottom:5}}>{selectedProduct.name}{selVarObj ? ' (' + selVarObj.label + ')' : ''}</h2>
-                    <strong style={{color:'#059669',fontSize:26}}>{money(modalPrice)}</strong>
+                    <strong style={{color:'#059669',fontSize:26}}>{shopMoney(modalPrice)}</strong>
                     <p style={{fontSize:14,color:modalStock>0?'#059669':'#dc2626',fontWeight:600,marginTop:5}}>
-                      {modalStock>0 ? `উপলব্ধ স্টক: ${modalStock} ${selVarObj ? (selectedProduct?.shared_pool ? 'প্যাক' : 'টি') : (selectedProduct?.shared_pool ? UNIT_BN[selectedProduct.stock_unit || 'kg'] : 'টি')}` : 'পণ্যটি স্টকে নেই'}
+                      {modalStock>0 ? `Available: ${modalStock} ${selVarObj ? (selectedProduct?.shared_pool ? 'packs' : 'pcs') : (selectedProduct?.shared_pool ? ({kg:'kg',g:'g',pcs:'pcs'}[selectedProduct.stock_unit || 'kg']) : 'pcs')}` : 'Out of stock'}
                     </p>
 
                     {selectedProduct.product_variants?.length > 0 && (
                       <div style={{marginTop:15}}>
-                        <div style={{fontWeight:700,marginBottom:4}}>সাইজ / ওজন বেছে নিন</div>
-                        <div style={{fontSize:13,color:'#64748b',marginBottom:10}}>যেটায় ক্লিক করবেন, তার ছবি, নাম ও দাম উপরে আসবে এবং সেটাই কার্টে যাবে।</div>
+                        <div style={{fontWeight:700,marginBottom:4}}>Choose size / weight</div>
+                        <div style={{fontSize:13,color:'#64748b',marginBottom:10}}>Click a size to show its photo, name and price above. Your selection goes to the cart.</div>
                         <div style={{display:'flex',gap:12,overflowX:'auto',paddingBottom:6}}>
                           {selectedProduct.product_variants.map(v=>{
                             const out = Number(v.stock) < 1;
@@ -1963,11 +1986,11 @@ function openProduct(p) {
                                 style={{flex:'0 0 auto',display:'flex',flexDirection:'column',alignItems:'center',gap:6,padding:8,width:130,borderRadius:14,background:on?'#e0f2fe':'#fff',border:on?'2px solid #0284c7':'1px solid #cbd5e1',cursor:out?'not-allowed':'pointer',opacity:out?0.5:1,boxShadow:on?'0 4px 12px rgba(2,132,199,0.25)':'none'}}>
                                 {v.image_url
                                   ? <img src={v.image_url} alt={v.label} style={{width:110,height:110,objectFit:'cover',borderRadius:10}}/>
-                                  : <div style={{width:110,height:110,borderRadius:10,background:'#f1f5f9',display:'flex',alignItems:'center',justifyContent:'center',color:'#94a3b8',fontSize:12}}>ছবি নেই</div>}
+                                  : <div style={{width:110,height:110,borderRadius:10,background:'#f1f5f9',display:'flex',alignItems:'center',justifyContent:'center',color:'#94a3b8',fontSize:12}}>No photo</div>}
                                 <b style={{fontSize:15}}>{v.label}</b>
-                                <span style={{color:'#059669',fontWeight:700}}>{money(v.price)}</span>
-                                {on && <span style={{fontSize:11,background:'#0284c7',color:'#fff',borderRadius:10,padding:'2px 8px'}}>বাছাই করা</span>}
-                                {out && <small style={{color:'#dc2626'}}>স্টক আউট</small>}
+                                <span style={{color:'#059669',fontWeight:700}}>{shopMoney(v.price)}</span>
+                                {on && <span style={{fontSize:11,background:'#0284c7',color:'#fff',borderRadius:10,padding:'2px 8px'}}>Selected</span>}
+                                {out && <small style={{color:'#dc2626'}}>Out of stock</small>}
                               </button>
                             );
                           })}
@@ -1975,9 +1998,9 @@ function openProduct(p) {
                         {selVarObj && (
                           <div style={{marginTop:12,padding:12,borderRadius:12,background:'#f8fafc',border:'1px solid #e2e8f0'}}>
                             <div style={{fontWeight:700,fontSize:17}}>{selectedProduct.name} — {selVarObj.label}</div>
-                            <div style={{color:'#059669',fontWeight:700,fontSize:20,marginTop:4}}>{money(selVarObj.price)}</div>
+                            <div style={{color:'#059669',fontWeight:700,fontSize:20,marginTop:4}}>{shopMoney(selVarObj.price)}</div>
                             <div style={{fontSize:13,color:Number(selVarObj.stock)>0?'#059669':'#dc2626',marginTop:2}}>
-                              {Number(selVarObj.stock)>0 ? `এই সাইজে স্টক: ${selVarObj.stock} ${selectedProduct?.shared_pool ? 'প্যাক' : 'টি'}` : 'এই সাইজের স্টক শেষ'}
+                              {Number(selVarObj.stock)>0 ? `In stock for this size: ${selVarObj.stock} ${selectedProduct?.shared_pool ? 'packs' : 'pcs'}` : 'This size is out of stock'}
                             </div>
                           </div>
                         )}
@@ -1990,9 +2013,9 @@ function openProduct(p) {
                         alt="" 
                         onClick={()=>setIsZoomed(true)} 
                         style={{maxHeight:280,width:'100%',objectFit:'contain',borderRadius:10,cursor:'zoom-in',border:'1px solid #e2e8f0'}}
-                        title="ফটো জুম করতে ক্লিক করুন"
+                        title="Click to zoom"
                       />
-                      <p style={{fontSize:12,color:'#64748b',marginTop:5}}>বড় করে দেখতে ছবিতে ক্লিক করুন</p>
+                      <p style={{fontSize:12,color:'#64748b',marginTop:5}}>Click the photo to enlarge</p>
                       
                       {selectedProduct.images?.length > 1 && (
                         <div style={{display:'flex',gap:8,justifyContent:'center',marginTop:12,overflowX:'auto',paddingBottom:5}}>
@@ -2004,16 +2027,16 @@ function openProduct(p) {
                     </div>
 
                     <div style={{display:'flex',flexDirection:'column',gap:12,background:'#f8fafc',padding:15,borderRadius:12,marginTop:15}}>
-                      <div><b>পণ্যের বিবরণ:</b><PointList text={selVarObj?.description || selectedProduct.description} empty="বিবরণ দেওয়া হয়নি।" color="#0284c7" /></div>
-                      <div><b>উপকারিতা:</b><PointList text={selVarObj?.benefits || selectedProduct.benefits} color="#059669" /></div>
-                      <div><b>সতর্কতা/বিশেষ দ্রষ্টব্য:</b><PointList text={selVarObj?.drawbacks || selectedProduct.drawbacks} color="#d97706" /></div>
+                      <div><b>Description:</b><PointList text={selVarObj?.description || selectedProduct.description} empty="No description provided." color="#0284c7" /></div>
+                      <div><b>Benefits:</b><PointList text={selVarObj?.benefits || selectedProduct.benefits} color="#059669" /></div>
+                      <div><b>Warnings / notes:</b><PointList text={selVarObj?.drawbacks || selectedProduct.drawbacks} color="#d97706" /></div>
                     </div>
 
-                    <button style={{...btn('#0284c7'),width:'100%',marginTop:20,padding:14,fontSize:16}} disabled={modalStock<1} onClick={()=>{addToCart(selectedProduct, selVarObj); setSelectedProduct(null); setNotice('🛒 কার্টে যোগ হয়েছে। আরও পণ্য যোগ করে একসাথে অর্ডার করতে পারেন।');}}>
-                      🛒 কার্টে যোগ করুন
+                    <button style={{...btn('#0284c7'),width:'100%',marginTop:20,padding:14,fontSize:16}} disabled={modalStock<1} onClick={()=>{addToCart(selectedProduct, selVarObj); setSelectedProduct(null); setNotice('🛒 Added to cart. You can add more items and order together.');}}>
+                      🛒 Add to cart
                     </button>
                     <button style={{...btn('#059669'),width:'100%',marginTop:10,padding:14,fontSize:16}} disabled={modalStock<1} onClick={()=>{addToCart(selectedProduct, selVarObj);setSelectedProduct(null);goTab('cart');}}>
-                      🛒 এখনই কিনুন (Buy Now)
+                      🛒 Buy now
                     </button>
                   </div>
                 </div>
@@ -2030,19 +2053,19 @@ function openProduct(p) {
 
           {tab==='cart' && (
             <div style={{maxWidth:800,margin:'0 auto',...panel}}>
-              <h2>🛒 শপিং কার্ট ও চেকআউট</h2>
+              <h2>🛒 Shopping Cart &amp; Checkout</h2>
               {lastOrder ? (
                 <div style={{background:'#d1fae5',color:'#065f46',padding:20,borderRadius:12,marginBottom:20,border:'1px solid #34d399'}}>
-                  <h3 style={{margin:'0 0 5px 0'}}>🎉 ধন্যবাদ! আপনার অর্ডারটি সফলভাবে কনফার্ম হয়েছে!</h3>
-                  <p style={{margin:'0 0 15px 0'}}>অর্ডার আইডি: <b>{lastOrder.order_code}</b></p>
-                  <button style={btn('#0284c7')} onClick={()=>downloadInvoice(lastOrder)}>📥 অর্ডার ইনভয়েস ডাউনলোড/প্রিন্ট করুন</button>
+                  <h3 style={{margin:'0 0 5px 0'}}>🎉 Thank you! Your order is confirmed.</h3>
+                  <p style={{margin:'0 0 15px 0'}}>Order ID: <b>{lastOrder.order_code}</b></p>
+                  <button style={btn('#0284c7')} onClick={()=>downloadInvoice(lastOrder)}>📥 Download / print invoice</button>
                 </div>
               ) : null}
 
               {!cart.length ? (
                 <div style={{textAlign:'center',padding:'40px 0'}}>
-                  <p style={{fontSize:18,color:'#64748b'}}>আপনার কার্ট খালি রয়েছে।</p>
-                  <button style={{...btn('#0284c7'),marginTop:10}} onClick={()=>goTab('shop')}>শপে ফিরে যান</button>
+                  <p style={{fontSize:18,color:'#64748b'}}>Your cart is empty.</p>
+                  <button style={{...btn('#0284c7'),marginTop:10}} onClick={()=>goTab('shop')}>Back to shop</button>
                 </div>
               ) : (
                 <div>
@@ -2051,10 +2074,10 @@ function openProduct(p) {
                       <div key={x.vkey} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'12px 0',borderBottom:'1px solid #e2e8f0'}}>
                         <div>
                           <h4 style={{margin:0}}>{x.name}{x.variantLabel ? ' ('+x.variantLabel+')' : ''}</h4>
-                          <span style={{fontSize:14,color:'#64748b'}}>{money(x.price)} × {x.qty}</span>
+                          <span style={{fontSize:14,color:'#64748b'}}>{shopMoney(x.price)} × {x.qty}</span>
                         </div>
                         <div style={{display:'flex',alignItems:'center',gap:12}}>
-                          <strong>{money(x.price * x.qty)}</strong>
+                          <strong>{shopMoney(x.price * x.qty)}</strong>
                           <div style={{display:'flex',gap:5,alignItems:'center'}}>
                             <button onClick={()=>changeQty(x.vkey,-1)} style={{padding:'4px 10px',background:'#cbd5e1',border:0,borderRadius:6,cursor:'pointer',fontWeight:700}}>-</button>
                             <span>{x.qty}</span>
@@ -2064,14 +2087,14 @@ function openProduct(p) {
                       </div>
                     ))}
                     <div style={{display:'flex',justifyContent:'space-between',fontSize:20,fontWeight:700,marginTop:20}}>
-                      <span>মোট প্রদেয়:</span>
-                      <span style={{color:'#059669'}}>{money(cartTotal)}</span>
+                      <span>Total payable:</span>
+                      <span style={{color:'#059669'}}>{shopMoney(cartTotal)}</span>
                     </div>
                   </div>
 
                   {/* পেমেন্ট পদ্ধতি সিলেকশন */}
                   <div style={{background:'#f1f5f9',padding:20,borderRadius:12,marginBottom:20}}>
-                    <h4 style={{margin:'0 0 10px 0',color:'#0f172a'}}>পেমেন্ট মাধ্যম সিলেক্ট করুন:</h4>
+                    <h4 style={{margin:'0 0 10px 0',color:'#0f172a'}}>Select payment method:</h4>
                     <div style={{display:'flex',gap:20,marginBottom:15}}>
                       <label style={{display:'flex',alignItems:'center',gap:8,cursor:'pointer',fontWeight:600}}>
                         <input 
@@ -2103,14 +2126,14 @@ function openProduct(p) {
 
                     {checkout.paymentMethod === 'bKash' && (
                       <div style={{background:'#fff',padding:15,borderRadius:8,border:'1px solid #cbd5e1'}}>
-                        <p style={{margin:'0 0 5px 0'}}>প্রথমে নিচের নম্বরে সেন্ড মানি করুন:</p>
+                        <p style={{margin:'0 0 5px 0'}}>First, send money to the number below:</p>
                         <p style={{margin:0,fontSize:16}}><b>{settings.payment.methodName}:</b> <span style={{color:'#0284c7',fontWeight:700}}>{settings.payment.accountNumber}</span></p>
                       </div>
                     )}
                   </div>
 
                   <form onSubmit={placeOrder} style={{display:'flex',flexDirection:'column',gap:15}}>
-                    <input style={inputStyle} required placeholder="আপনার পূর্ণ নাম" value={checkout.name} onChange={e=>setCheckout({...checkout,name:e.target.value})}/>
+                    <input style={inputStyle} required placeholder="Full name" value={checkout.name} onChange={e=>setCheckout({...checkout,name:e.target.value})}/>
                     
                     {/* ফোন নম্বর (১১ ডিজিট নিশ্চিতকরণ) */}
                     <input 
@@ -2118,7 +2141,7 @@ function openProduct(p) {
                       
                       type="tel"
                       maxLength={11}
-                      placeholder="মোবাইল নম্বর (ঐচ্ছিক, পরে যোগ করতে পারবেন)" 
+                      placeholder="Mobile number (optional, you can add later)" 
                       value={checkout.phone} 
                       onChange={e=>{
                         const val = e.target.value.replace(/\D/g, '');
@@ -2126,16 +2149,16 @@ function openProduct(p) {
                       }}
                     />
                     
-                    <input style={inputStyle} type="email" placeholder="ইমেইল (ঐচ্ছিক — অর্ডারের আপডেট ইমেইলে পেতে)" value={checkout.email} onChange={e=>setCheckout({...checkout,email:e.target.value})}/>
+                    <input style={inputStyle} type="email" placeholder="Email (optional, to receive order updates)" value={checkout.email} onChange={e=>setCheckout({...checkout,email:e.target.value})}/>
 
-                    <textarea style={{...inputStyle,height:80}} required placeholder="পূর্ণাঙ্গ ঠিকানা (বাসা, রোড, থানা, জেলা)" value={checkout.address} onChange={e=>setCheckout({...checkout,address:e.target.value})}/>
+                    <textarea style={{...inputStyle,height:80}} required placeholder="Full address (house, road, area, district)" value={checkout.address} onChange={e=>setCheckout({...checkout,address:e.target.value})}/>
                     
                     {/* বিকাশ সিলেক্ট করলে ট্রানজেকশন আইডি ফিল্ড দেখাবে */}
                     {checkout.paymentMethod === 'bKash' && (
-                      <input style={inputStyle} required placeholder="বিকাশ TrxID (লেনদেন আইডি)" value={checkout.trxId} onChange={e=>setCheckout({...checkout,trxId:e.target.value})}/>
+                      <input style={inputStyle} required placeholder="bKash TrxID (transaction ID)" value={checkout.trxId} onChange={e=>setCheckout({...checkout,trxId:e.target.value})}/>
                     )}
 
-                    <button style={btn('#e11d48')} disabled={busy}>অর্ডার কনফার্ম করুন</button>
+                    <button style={btn('#e11d48')} disabled={busy}>Confirm order</button>
                   </form>
                 </div>
               )}
@@ -2147,24 +2170,24 @@ function openProduct(p) {
               {!session ? (
                 <div style={{maxWidth:440,margin:'20px auto',...panel}}>
                   <div style={{display:'flex',gap:10,marginBottom:20}}>
-                    <button type="button" onClick={()=>setAuthMode('login')} style={{...btn(authMode==='login'?'#0284c7':'#94a3b8'),flex:1}}>লগইন</button>
-                    <button type="button" onClick={()=>setAuthMode('register')} style={{...btn(authMode==='register'?'#0284c7':'#94a3b8'),flex:1}}>নতুন অ্যাকাউন্ট</button>
+                    <button type="button" onClick={()=>setAuthMode('login')} style={{...btn(authMode==='login'?'#0284c7':'#94a3b8'),flex:1}}>Login</button>
+                    <button type="button" onClick={()=>setAuthMode('register')} style={{...btn(authMode==='register'?'#0284c7':'#94a3b8'),flex:1}}>New account</button>
                   </div>
                   {authMode==='login' ? (
                     <form onSubmit={customerLogin} style={{display:'flex',flexDirection:'column',gap:15}}>
-                      <h2 style={{margin:0}}>👤 কাস্টমার লগইন</h2>
-                      <input style={inputStyle} type="email" required placeholder="ইমেইল অ্যাড্রেস" value={authForm.email} onChange={e=>setAuthForm({...authForm,email:e.target.value})}/>
-                      <input style={inputStyle} type="password" required placeholder="পাসওয়ার্ড" value={authForm.password} onChange={e=>setAuthForm({...authForm,password:e.target.value})}/>
-                      <button style={btn('#059669')} disabled={busy}>লগইন করুন</button>
+                      <h2 style={{margin:0}}>👤 Customer login</h2>
+                      <input style={inputStyle} type="email" required placeholder="Email address" value={authForm.email} onChange={e=>setAuthForm({...authForm,email:e.target.value})}/>
+                      <input style={inputStyle} type="password" required placeholder="Password" value={authForm.password} onChange={e=>setAuthForm({...authForm,password:e.target.value})}/>
+                      <button style={btn('#059669')} disabled={busy}>Log in</button>
                     </form>
                   ) : (
                     <form onSubmit={customerRegister} style={{display:'flex',flexDirection:'column',gap:15}}>
-                      <h2 style={{margin:0}}>✨ নতুন অ্যাকাউন্ট খুলুন</h2>
-                      <input style={inputStyle} required placeholder="আপনার পূর্ণ নাম" value={authForm.name} onChange={e=>setAuthForm({...authForm,name:e.target.value})}/>
-                      <input style={inputStyle} required type="tel" maxLength={11} placeholder="মোবাইল নম্বর (১১ ডিজিট)" value={authForm.phone} onChange={e=>{ const v=e.target.value.replace(/\D/g,''); if(v.length<=11) setAuthForm({...authForm,phone:v}); }}/>
-                      <input style={inputStyle} type="email" required placeholder="ইমেইল অ্যাড্রেস" value={authForm.email} onChange={e=>setAuthForm({...authForm,email:e.target.value})}/>
-                      <input style={inputStyle} type="password" required minLength={6} placeholder="পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)" value={authForm.password} onChange={e=>setAuthForm({...authForm,password:e.target.value})}/>
-                      <button style={btn('#059669')} disabled={busy}>অ্যাকাউন্ট খুলুন</button>
+                      <h2 style={{margin:0}}>✨ Create an account</h2>
+                      <input style={inputStyle} required placeholder="Full name" value={authForm.name} onChange={e=>setAuthForm({...authForm,name:e.target.value})}/>
+                      <input style={inputStyle} required type="tel" maxLength={11} placeholder="Mobile number (11 digits)" value={authForm.phone} onChange={e=>{ const v=e.target.value.replace(/\D/g,''); if(v.length<=11) setAuthForm({...authForm,phone:v}); }}/>
+                      <input style={inputStyle} type="email" required placeholder="Email address" value={authForm.email} onChange={e=>setAuthForm({...authForm,email:e.target.value})}/>
+                      <input style={inputStyle} type="password" required minLength={6} placeholder="Password (at least 6 characters)" value={authForm.password} onChange={e=>setAuthForm({...authForm,password:e.target.value})}/>
+                      <button style={btn('#059669')} disabled={busy}>Create account</button>
                     </form>
                   )}
                 </div>
@@ -2172,22 +2195,22 @@ function openProduct(p) {
                 <div>
                   <div style={panel}>
                     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:10}}>
-                      <h2 style={{margin:0}}>👤 আমার অ্যাকাউন্ট</h2>
+                      <h2 style={{margin:0}}>👤 My account</h2>
                       <button style={btn('#ef4444')} onClick={logout}>{T('logout')}</button>
                     </div>
-                    <p style={{color:'#64748b'}}>ইমেইল: <b>{session.user.email}</b></p>
+                    <p style={{color:'#64748b'}}>Email: <b>{session.user.email}</b></p>
                     <form onSubmit={saveProfile} style={{display:'flex',flexDirection:'column',gap:12}}>
-                      <input style={inputStyle} placeholder="আপনার নাম" value={profileForm.name} onChange={e=>setProfileForm({...profileForm,name:e.target.value})}/>
-                      <input style={inputStyle} type="tel" maxLength={11} placeholder="মোবাইল নম্বর" value={profileForm.phone} onChange={e=>{ const v=e.target.value.replace(/\D/g,''); if(v.length<=11) setProfileForm({...profileForm,phone:v}); }}/>
-                      <textarea style={{...inputStyle,height:70}} placeholder="ডেলিভারির ঠিকানা (পরের অর্ডারে নিজে থেকে বসবে)" value={profileForm.address} onChange={e=>setProfileForm({...profileForm,address:e.target.value})}/>
-                      <button style={btn('#0284c7')} disabled={busy}>তথ্য সেভ করুন</button>
+                      <input style={inputStyle} placeholder="Your name" value={profileForm.name} onChange={e=>setProfileForm({...profileForm,name:e.target.value})}/>
+                      <input style={inputStyle} type="tel" maxLength={11} placeholder="Mobile number" value={profileForm.phone} onChange={e=>{ const v=e.target.value.replace(/\D/g,''); if(v.length<=11) setProfileForm({...profileForm,phone:v}); }}/>
+                      <textarea style={{...inputStyle,height:70}} placeholder="Delivery address (auto-filled on your next order)" value={profileForm.address} onChange={e=>setProfileForm({...profileForm,address:e.target.value})}/>
+                      <button style={btn('#0284c7')} disabled={busy}>Save details</button>
                     </form>
                   </div>
 
                   <div style={panel}>
-                    <h3 style={{marginTop:0}}>📦 আমার অর্ডারসমূহ</h3>
+                    <h3 style={{marginTop:0}}>📦 My orders</h3>
                     {orders.filter(o=>o.user_id===session.user.id).length === 0 ? (
-                      <p style={{color:'#64748b'}}>আপনি এখনো কোনো অর্ডার করেননি।</p>
+                      <p style={{color:'#64748b'}}>You have not placed any orders yet.</p>
                     ) : orders.filter(o=>o.user_id===session.user.id).map(o=>(
                       <div key={o.id} style={{border:'1px solid #e2e8f0',borderRadius:12,padding:15,marginBottom:12,background:o.status==='Cancelled'?'#fef2f2':'#f8fafc'}}>
                         <div style={{display:'flex',justifyContent:'space-between',flexWrap:'wrap',gap:8}}>
@@ -2197,16 +2220,16 @@ function openProduct(p) {
                         <div style={{fontSize:13,color:'#64748b',margin:'4px 0'}}>{new Date(o.created_at).toLocaleString()}</div>
                         {(!o.phone || !/\d/.test(o.phone)) && (
                           <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',margin:'6px 0'}}>
-                            <input style={{...inputStyle,width:200,padding:8}} type="tel" maxLength={11} placeholder="আপনার মোবাইল নম্বর যোগ করুন" value={phoneDraft[o.id] || ''} onChange={e=>setPhoneDraft({...phoneDraft,[o.id]:e.target.value.replace(/\D/g,'')})}/>
-                            <button type="button" onClick={()=>saveCustomerPhone(o)} style={{...btn('#0284c7'),padding:'8px 12px',fontSize:13}}>নম্বর যোগ করুন</button>
+                            <input style={{...inputStyle,width:200,padding:8}} type="tel" maxLength={11} placeholder="Add your mobile number" value={phoneDraft[o.id] || ''} onChange={e=>setPhoneDraft({...phoneDraft,[o.id]:e.target.value.replace(/\D/g,'')})}/>
+                            <button type="button" onClick={()=>saveCustomerPhone(o)} style={{...btn('#0284c7'),padding:'8px 12px',fontSize:13}}>Save number</button>
                           </div>
                         )}
                         {(o.order_items||[]).map(item=>(
-                          <div key={item.id} style={{fontSize:14}}>• {item.product_name || item.products?.name || 'পণ্য'} × {item.qty}</div>
+                          <div key={item.id} style={{fontSize:14}}>• {item.product_name || item.products?.name || 'Product'} × {item.qty}</div>
                         ))}
                         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginTop:10,flexWrap:'wrap',gap:8}}>
-                          <strong style={{color:'#059669'}}>মোট: {money(o.total)}</strong>
-                          <button onClick={()=>downloadInvoice(o)} style={{padding:'6px 12px',background:'#0284c7',color:'#fff',border:0,borderRadius:6,cursor:'pointer',fontWeight:600}}>📥 ইনভয়েস</button>
+                          <strong style={{color:'#059669'}}>Total: {shopMoney(o.total)}</strong>
+                          <button onClick={()=>downloadInvoice(o)} style={{padding:'6px 12px',background:'#0284c7',color:'#fff',border:0,borderRadius:6,cursor:'pointer',fontWeight:600}}>📥 Invoice</button>
                         </div>
                       </div>
                     ))}
