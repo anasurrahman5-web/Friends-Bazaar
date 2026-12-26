@@ -47,8 +47,8 @@ function normalizeProduct(p) {
   };
 }
 
-function PointList({ text, empty = 'তথ্য নেই।', color = '#0284c7' }) {
-  const lines = String(text || '').split('\n').map(s => s.trim()).filter(Boolean);
+function PointList({ text, empty = 'No information available.', color = '#0284c7' }) {
+  const lines = String(text || '').split('\n').map(s => enOnlyText(s)).filter(Boolean);
   if (!lines.length) return <span style={{ color: '#64748b' }}>{empty}</span>;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
@@ -74,6 +74,8 @@ function currentPageLang() {
 
 const unitsOf = v => (Number(v.units) > 0 ? Number(v.units) : 1);
 const UNIT_BN = { kg: 'কেজি', g: 'গ্রাম', pcs: 'পিস' };
+// কাস্টমার পেজে কোনো বাংলা অক্ষর বা বাংলা অঙ্ক যেন না আসে
+const enOnlyText = s => String(s ?? '').replace(/[\u0980-\u09FF]+/g, '').replace(/[ \t]{2,}/g, ' ').trim();
 
 const LANGS = [
   { code: 'bn', label: 'বাংলা', locale: 'bn-BD', dir: 'ltr' },
@@ -186,7 +188,7 @@ export default function App() {
   };
   const CUST_TABS = ['shop', 'cart', 'account'];
   const custNav = CUST_TABS.includes(tab);
-  const enUnits = s => String(s ?? '').replace(/আধা কেজি/g,'half kg').replace(/কেজি/g,'kg').replace(/গ্রাম/g,'g').replace(/পিস/g,'pcs').replace(/প্যাক/g,'packs');
+  const enUnits = s => enOnlyText(String(s ?? '').replace(/আধা কেজি/g,'half kg').replace(/কেজি/g,'kg').replace(/গ্রাম/g,'g').replace(/পিস/g,'pcs').replace(/প্যাক/g,'packs'));
   const setNotice = msg => {
     const m = String(msg ?? '');
     const isCust = CUST_TABS.includes(tab);
@@ -1939,7 +1941,7 @@ function openProduct(p) {
             <div>
               <section style={{backgroundImage:`linear-gradient(#0f172acc,#1e293bcc),url("${settings.banner}")`,backgroundSize:'cover',backgroundPosition:'center',padding:'80px 20px',borderRadius:20,textAlign:'center',color:'#fff',marginBottom:40,boxShadow:'0 10px 25px rgba(0,0,0,0.1)'}}>
                 <h1 style={{fontSize:42,color:'#38bdf8',marginBottom:15}}>Welcome to Friends Bazaar</h1>
-                <p style={{fontSize:18,maxWidth:700,margin:'0 auto',lineHeight:1.6}}>{settings.owner.description}</p>
+                <p style={{fontSize:18,maxWidth:700,margin:'0 auto',lineHeight:1.6}}>{enUnits(settings.owner.description)}</p>
               </section>
               
               <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill, minmax(280px, 1fr))',gap:25}}>
@@ -1953,7 +1955,7 @@ function openProduct(p) {
                     </div>
                     <div style={{padding:20,flex:1,display:'flex',flexDirection:'column',justifyContent:'space-between'}}>
                       <div>
-                        <h3 onClick={()=>openProduct(p)} style={{cursor:'pointer',fontSize:18,marginBottom:8,color:'#0f172a'}}>{p.name}</h3>
+                        <h3 onClick={()=>openProduct(p)} style={{cursor:'pointer',fontSize:18,marginBottom:8,color:'#0f172a'}}>{enUnits(p.name)}</h3>
                         <strong style={{color:'#059669',fontSize:22}}>{p.product_variants?.length ? 'From ' : ''}{shopMoney(p.price)}</strong>
                       </div>
                       <div style={{display:'flex',gap:10,marginTop:20}}>
@@ -1969,7 +1971,7 @@ function openProduct(p) {
                 <div style={{position:'fixed',top:0,left:0,right:0,bottom:0,background:'rgba(0,0,0,0.75)',display:'flex',justifyContent:'center',alignItems:'center',zIndex:3000,padding:20}}>
                   <div style={{background:'#fff',padding:30,borderRadius:20,maxWidth:750,width:'100%',maxHeight:'90vh',overflowY:'auto',position:'relative'}}>
                     <button onClick={()=>setSelectedProduct(null)} style={{position:'absolute',top:15,right:15,background:'#ef4444',color:'#fff',border:0,borderRadius:'50%',width:32,height:32,cursor:'pointer',fontWeight:700}}>✕</button>
-                    <h2 style={{fontSize:24,marginBottom:5}}>{selectedProduct.name}{selVarObj ? ' (' + selVarObj.label + ')' : ''}</h2>
+                    <h2 style={{fontSize:24,marginBottom:5}}>{enUnits(selectedProduct.name)}{selVarObj ? ' (' + enUnits(selVarObj.label) + ')' : ''}</h2>
                     <strong style={{color:'#059669',fontSize:26}}>{shopMoney(modalPrice)}</strong>
                     <p style={{fontSize:14,color:modalStock>0?'#059669':'#dc2626',fontWeight:600,marginTop:5}}>
                       {modalStock>0 ? `Available: ${modalStock} ${selVarObj ? (selectedProduct?.shared_pool ? 'packs' : 'pcs') : (selectedProduct?.shared_pool ? ({kg:'kg',g:'g',pcs:'pcs'}[selectedProduct.stock_unit || 'kg']) : 'pcs')}` : 'Out of stock'}
@@ -1999,7 +2001,7 @@ function openProduct(p) {
                         </div>
                         {selVarObj && (
                           <div style={{marginTop:12,padding:12,borderRadius:12,background:'#f8fafc',border:'1px solid #e2e8f0'}}>
-                            <div style={{fontWeight:700,fontSize:17}}>{selectedProduct.name} — {enUnits(selVarObj.label)}</div>
+                            <div style={{fontWeight:700,fontSize:17}}>{enUnits(selectedProduct.name)} — {enUnits(selVarObj.label)}</div>
                             <div style={{color:'#059669',fontWeight:700,fontSize:20,marginTop:4}}>{shopMoney(selVarObj.price)}</div>
                             <div style={{fontSize:13,color:Number(selVarObj.stock)>0?'#059669':'#dc2626',marginTop:2}}>
                               {Number(selVarObj.stock)>0 ? `In stock for this size: ${selVarObj.stock} ${selectedProduct?.shared_pool ? 'packs' : 'pcs'}` : 'This size is out of stock'}
