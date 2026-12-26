@@ -185,6 +185,8 @@ export default function App() {
     'মোবাইল নম্বর ১১ ডিজিটের হতে হবে।': 'Mobile number must be 11 digits.',
   };
   const CUST_TABS = ['shop', 'cart', 'account'];
+  const custNav = CUST_TABS.includes(tab);
+  const enUnits = s => String(s ?? '').replace(/আধা কেজি/g,'half kg').replace(/কেজি/g,'kg').replace(/গ্রাম/g,'g').replace(/পিস/g,'pcs').replace(/প্যাক/g,'packs');
   const setNotice = msg => {
     const m = String(msg ?? '');
     const isCust = CUST_TABS.includes(tab);
@@ -1902,9 +1904,9 @@ function openProduct(p) {
             Friends Bazaar
           </div>
           <div style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}>
-            <button style={btn(tab==='shop'?'#38bdf8':'#334155')} onClick={()=>goTab('shop')}>🛍️ শপ</button>
-            <button style={btn(tab==='cart'?'#38bdf8':'#334155')} onClick={()=>goTab('cart')}>🛒 কার্ট ({cart.reduce((a,b)=>a+b.qty,0)})</button>
-            <button style={btn(tab==='account'?'#38bdf8':'#334155')} onClick={()=>goTab('account')}>{session ? '👤 আমার অ্যাকাউন্ট' : '👤 লগইন'}</button>
+            <button style={btn(tab==='shop'?'#38bdf8':'#334155')} onClick={()=>goTab('shop')}>{custNav ? '🛍️ Shop' : '🛍️ শপ'}</button>
+            <button style={btn(tab==='cart'?'#38bdf8':'#334155')} onClick={()=>goTab('cart')}>{custNav ? '🛒 Cart (' : '🛒 কার্ট ('}{cart.reduce((a,b)=>a+b.qty,0)})</button>
+            <button style={btn(tab==='account'?'#38bdf8':'#334155')} onClick={()=>goTab('account')}>{session ? (custNav ? '👤 My account' : '👤 আমার অ্যাকাউন্ট') : (custNav ? '👤 Login' : '👤 লগইন')}</button>
             
             {isAdmin && (
               <button style={btn(tab==='accounts'?'#38bdf8':'#334155')} onClick={()=>goTab('accounts')}>📊 হিসাব</button>
@@ -1985,9 +1987,9 @@ function openProduct(p) {
                               <button key={v.id} type="button" disabled={out} onClick={()=>pickVariant(v)}
                                 style={{flex:'0 0 auto',display:'flex',flexDirection:'column',alignItems:'center',gap:6,padding:8,width:130,borderRadius:14,background:on?'#e0f2fe':'#fff',border:on?'2px solid #0284c7':'1px solid #cbd5e1',cursor:out?'not-allowed':'pointer',opacity:out?0.5:1,boxShadow:on?'0 4px 12px rgba(2,132,199,0.25)':'none'}}>
                                 {v.image_url
-                                  ? <img src={v.image_url} alt={v.label} style={{width:110,height:110,objectFit:'cover',borderRadius:10}}/>
+                                  ? <img src={v.image_url} alt={enUnits(v.label)} style={{width:110,height:110,objectFit:'cover',borderRadius:10}}/>
                                   : <div style={{width:110,height:110,borderRadius:10,background:'#f1f5f9',display:'flex',alignItems:'center',justifyContent:'center',color:'#94a3b8',fontSize:12}}>No photo</div>}
-                                <b style={{fontSize:15}}>{v.label}</b>
+                                <b style={{fontSize:15}}>{enUnits(v.label)}</b>
                                 <span style={{color:'#059669',fontWeight:700}}>{shopMoney(v.price)}</span>
                                 {on && <span style={{fontSize:11,background:'#0284c7',color:'#fff',borderRadius:10,padding:'2px 8px'}}>Selected</span>}
                                 {out && <small style={{color:'#dc2626'}}>Out of stock</small>}
@@ -1997,7 +1999,7 @@ function openProduct(p) {
                         </div>
                         {selVarObj && (
                           <div style={{marginTop:12,padding:12,borderRadius:12,background:'#f8fafc',border:'1px solid #e2e8f0'}}>
-                            <div style={{fontWeight:700,fontSize:17}}>{selectedProduct.name} — {selVarObj.label}</div>
+                            <div style={{fontWeight:700,fontSize:17}}>{selectedProduct.name} — {enUnits(selVarObj.label)}</div>
                             <div style={{color:'#059669',fontWeight:700,fontSize:20,marginTop:4}}>{shopMoney(selVarObj.price)}</div>
                             <div style={{fontSize:13,color:Number(selVarObj.stock)>0?'#059669':'#dc2626',marginTop:2}}>
                               {Number(selVarObj.stock)>0 ? `In stock for this size: ${selVarObj.stock} ${selectedProduct?.shared_pool ? 'packs' : 'pcs'}` : 'This size is out of stock'}
@@ -2073,7 +2075,7 @@ function openProduct(p) {
                     {cart.map(x=>(
                       <div key={x.vkey} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'12px 0',borderBottom:'1px solid #e2e8f0'}}>
                         <div>
-                          <h4 style={{margin:0}}>{x.name}{x.variantLabel ? ' ('+x.variantLabel+')' : ''}</h4>
+                          <h4 style={{margin:0}}>{enUnits(x.name)}{x.variantLabel ? ' ('+x.variantLabel+')' : ''}</h4>
                           <span style={{fontSize:14,color:'#64748b'}}>{shopMoney(x.price)} × {x.qty}</span>
                         </div>
                         <div style={{display:'flex',alignItems:'center',gap:12}}>
@@ -2225,7 +2227,7 @@ function openProduct(p) {
                           </div>
                         )}
                         {(o.order_items||[]).map(item=>(
-                          <div key={item.id} style={{fontSize:14}}>• {item.product_name || item.products?.name || 'Product'} × {item.qty}</div>
+                          <div key={item.id} style={{fontSize:14}}>• {enUnits(item.product_name || item.products?.name || 'Product')} × {item.qty}</div>
                         ))}
                         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginTop:10,flexWrap:'wrap',gap:8}}>
                           <strong style={{color:'#059669'}}>Total: {shopMoney(o.total)}</strong>
