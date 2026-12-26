@@ -48,7 +48,12 @@ function normalizeProduct(p) {
 }
 
 function PointList({ text, empty = 'No information available.', color = '#0284c7' }) {
-  const lines = String(text || '').split('\n').map(s => enOnlyText(s)).filter(Boolean);
+  const clean = s => enOnlyText(s)
+    .replace(/\*\*|__|\*|`|#+/g, '')
+    .replace(/^\s*[-•>]+\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const lines = String(text || '').split('\n').map(clean).filter(Boolean);
   if (!lines.length) return <span style={{ color: '#64748b' }}>{empty}</span>;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
@@ -471,10 +476,11 @@ export default function App() {
   });
   useEffect(() => {
     const L = LANGS.find(x => x.code === lang) || LANGS[0];
-    document.documentElement.lang = L.code;
-    document.documentElement.dir = L.dir;
+    const adminView = tab === 'admin' || tab === 'accounts';
+    document.documentElement.lang = adminView ? L.code : 'en';
+    document.documentElement.dir = adminView ? L.dir : 'ltr';
     try { localStorage.setItem('fb_lang', lang); } catch (e) {}
-  }, [lang]);
+  }, [lang, tab]);
   const T = k => tr(lang, k);
   const locale = (LANGS.find(x => x.code === lang) || LANGS[0]).locale;
   const [openMonthly, setOpenMonthly] = useState(false);
