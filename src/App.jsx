@@ -48,12 +48,10 @@ function normalizeProduct(p) {
 }
 
 function PointList({ text, empty = 'No information available.', color = '#0284c7' }) {
-  const clean = s => enOnlyText(s)
-    .replace(/\*\*|__|\*|`|#+/g, '')
-    .replace(/^\s*[-•>]+\s*/, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const lines = String(text || '').split('\n').map(clean).filter(Boolean);
+  const rawLines = String(text || '').split('\n').map(s => s.replace(/\*\*|__|\*|`|#+/g, '').replace(/^\s*[-•>]+\s*/, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const bnLines = rawLines.filter(s => /[\u0980-\u09FF]/.test(s));
+  const enLines = rawLines.filter(s => !/[\u0980-\u09FF]/.test(s));
+  const lines = [...enLines, ...bnLines];
   if (!lines.length) return <span style={{ color: '#64748b' }}>{empty}</span>;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
@@ -483,6 +481,13 @@ export default function App() {
   }, [lang, tab]);
   const T = k => tr(lang, k);
   const locale = (LANGS.find(x => x.code === lang) || LANGS[0]).locale;
+  const [shopSearch, setShopSearch] = useState('');
+  const shopQ = shopSearch.trim().toLowerCase();
+  const shopList = shopQ
+    ? [...products]
+        .filter(p => (enUnits(p.name) + ' ' + (p.product_variants || []).map(v => enUnits(v.label)).join(' ')).toLowerCase().includes(shopQ))
+        .sort((a, b) => (enUnits(a.name).toLowerCase().startsWith(shopQ) ? 0 : 1) - (enUnits(b.name).toLowerCase().startsWith(shopQ) ? 0 : 1))
+    : products;
   const [openMonthly, setOpenMonthly] = useState(false);
   const [openSales, setOpenSales] = useState(false);
 
@@ -1950,8 +1955,12 @@ function openProduct(p) {
                 <p style={{fontSize:18,maxWidth:700,margin:'0 auto',lineHeight:1.6}}>{enUnits(settings.owner.description)}</p>
               </section>
               
-              <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill, minmax(280px, 1fr))',gap:25}}>
-                {products.map(p=>(
+              <div style={{maxWidth:560,margin:'0 auto 25px',display:'flex',gap:8,alignItems:'center'}}>
+          <input value={shopSearch} onChange={e=>setShopSearch(e.target.value)} placeholder="Search products by name..." style={{...inputStyle,flex:1}}/>
+          {shopSearch && <button onClick={()=>setShopSearch('')} style={btn('#64748b')}>Clear</button>}
+        </div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill, minmax(280px, 1fr))',gap:25}}>
+                {shopList.map(p=>(
                   <div key={p.id} style={{background:'#fff',borderRadius:16,overflow:'hidden',boxShadow:'0 4px 20px rgba(0,0,0,0.04)',display:'flex',flexDirection:'column',border:'1px solid #e2e8f0',transition:'transform 0.2s'}}>
                     <div onClick={()=>openProduct(p)} style={{cursor:'pointer',height:220,background:'#f1f5f9',position:'relative'}}>
                       <img src={p.product_variants?.[0]?.image_url || p.image_url || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=500&q=80'} alt={p.name} style={{width:'100%',height:'100%',objectFit:'cover'}}/>
