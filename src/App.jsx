@@ -49,8 +49,16 @@ function normalizeProduct(p) {
 
 function PointList({ text, empty = 'No information available.', color = '#0284c7' }) {
   const rawLines = String(text || '').split('\n').map(s => s.replace(/\*\*|__|\*|`|#+/g, '').replace(/^\s*[-•>]+\s*/, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
-  const bnLines = rawLines.filter(s => /[\u0980-\u09FF]/.test(s));
-  const enLines = rawLines.filter(s => !/[\u0980-\u09FF]/.test(s));
+
+  // প্রতিটি লাইন ইংরেজি ও বাংলা অংশে ভাগ করা: ইংরেজি উপরে, বাংলা নিচে
+  const enLines = [];
+  const bnLines = [];
+  rawLines.forEach(s => {
+    const bnPart = (s.match(/\(?[\u0980-\u09FF][\u0980-\u09FF\s\u0964\u0965,.()\-–:;'"!?\/0-9]*/g) || []).join(' ').replace(/\s+/g, ' ').trim();
+    const enPart = s.replace(/\(\s*[\u0980-\u09FF\u0964\u0965][^()]*\)?|[\u0980-\u09FF\u0964\u0965]+/g, ' ').replace(/\(\s*\)/g, ' ').replace(/\s+/g, ' ').replace(/^[\s:;,.\-–—|]+|[\s:;,\-–—|]+$/g, '').trim();
+    if (/[A-Za-z]/.test(enPart)) enLines.push(enPart);
+    if (/[\u0980-\u09FF]/.test(bnPart)) bnLines.push(bnPart);
+  });
   const lines = [...enLines, ...bnLines];
   if (!lines.length) return <span style={{ color: '#64748b' }}>{empty}</span>;
   return (
