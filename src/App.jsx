@@ -147,6 +147,8 @@ const tr = (lang, key) => (I18N[key] && (I18N[key][lang] || I18N[key].en)) || ke
 
 const PRESET_SIZES = [
   { label: '50 গ্রাম', g: 50 },
+  { label: '80 গ্রাম', g: 80 },
+  { label: '90 গ্রাম', g: 90 },
   { label: '100 গ্রাম', g: 100 },
   { label: '200 গ্রাম', g: 200 },
   { label: '250 গ্রাম', g: 250 },
