@@ -86,6 +86,7 @@ function currentPageLang() {
 const unitsOf = v => (Number(v.units) > 0 ? Number(v.units) : 1);
 const UNIT_BN = { kg: 'কেজি', g: 'গ্রাম', pcs: 'পিস' };
 // কাস্টমার পেজে কোনো বাংলা অক্ষর বা বাংলা অঙ্ক যেন না আসে
+const invName = n => /[A-Za-z]/.test(String(n ?? '')) ? String(n).replace(/আধা কেজি/g, 'half kg').replace(/কেজি/g, 'kg').replace(/গ্রাম/g, 'g').replace(/পিস/g, 'pcs').replace(/প্যাক/g, 'packs') : String(n ?? '');
 const enOnlyText = s => String(s ?? '').replace(/[\u0980-\u09FF]+/g, '').replace(/[ \t]{2,}/g, ' ').trim();
 
 const LANGS = [
@@ -1223,12 +1224,12 @@ function openProduct(p) {
     const paySt = order.payment_status || 'payable';
     const totalLbl = paySt === 'paid' ? T.paid : paySt === 'due' ? T.due : T.payable;
     const stampTxt = paySt === 'paid' ? 'PAID' : paySt === 'due' ? 'DUE' : '';
-    const stampColor = paySt === 'paid' ? '#059669' : '#dc2626';
+    const stampColor = paySt === 'paid' ? '#059669' : '#059669';
     const money2 = n => '৳ ' + Number(n || 0).toLocaleString('en-BD');
     const dateTxt = new Date(order.created_at).toLocaleDateString(en ? 'en-GB' : 'bn-BD');
     const items = (order.order_items || []).map(item => `
                 <tr>
-                  <td>${item.product_name || item.products?.name || T.product}</td>
+                  <td>${invName(item.product_name || item.products?.name || T.product)}</td>
                   <td>${item.qty} ${T.pcs}</td>
                   <td>${money2(item.price)}</td>
                   <td>${money2(Number(item.price) * Number(item.qty))}</td>
@@ -1247,7 +1248,7 @@ function openProduct(p) {
           .table { width: 100%; border-collapse: collapse; margin-top: 20px; }
           .table th, .table td { border: 1px solid #cbd5e1; padding: 10px; text-align: left; font-size: 14px; }
           .table th { background: #f1f5f9; }
-          .total { text-align: right; margin-top: 20px; font-size: 18px; font-weight: bold; color: ${paySt === 'paid' ? '#059669' : paySt === 'due' ? '#dc2626' : '#0f766e'}; }
+          .total { text-align: right; margin-top: 20px; font-size: 18px; font-weight: bold; color: ${paySt === 'paid' ? '#059669' : paySt === 'due' ? '#059669' : '#0f766e'}; }
           .stamp { display: inline-block; margin-left: 10px; padding: 2px 10px; border: 2px solid ${stampColor}; color: ${stampColor}; border-radius: 6px; font-size: 14px; }
         </style>
       </head>
